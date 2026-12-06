@@ -56,6 +56,8 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Run Room instrumentation tests
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
