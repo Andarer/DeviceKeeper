@@ -1,7 +1,6 @@
 package com.andarer.devicekeeper
 
 import android.os.Bundle
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -57,6 +56,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +67,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import com.andarer.devicekeeper.data.PhotoStorage
 import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.presentation.devices.DevicesViewModel
 import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
@@ -170,7 +172,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 Text("Добавь первое устройство. Затем укажи его неисправности и необходимые запчасти.")
             }
         }
-        Text("DeviceKeeper 0.2.1 · Автор: Andarer",
+        Text("DeviceKeeper 0.3.0 · Автор: Andarer",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -289,7 +291,7 @@ private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onArchive: () -
                 }
             }
             if (device.photoUri.isNotBlank()) {
-                AsyncImage(model = Uri.parse(device.photoUri), contentDescription = "Фото ${device.name}",
+                AsyncImage(model = PhotoStorage.resolve(device.photoUri), contentDescription = "Фото ${device.name}",
                     modifier = Modifier.fillMaxWidth().height(170.dp))
             }
             Text("${device.category} · ${device.status}", style = MaterialTheme.typography.labelMedium,
@@ -316,12 +318,16 @@ private fun DeviceEditorDialog(
     var status by remember(initial) { mutableStateOf(initial?.status ?: "Активно") }
     var photoUri by remember(initial) { mutableStateOf(initial?.photoUri.orEmpty()) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var photoError by remember { mutableStateOf<String?>(null) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) {
+        if (uri != null) scope.launch {
             try {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            } catch (_: SecurityException) { }
-            photoUri = uri.toString()
+                photoUri = PhotoStorage.import(context, uri)
+                photoError = null
+            } catch (error: Exception) {
+                photoError = error.localizedMessage ?: "Не удалось сохранить фотографию"
+            }
         }
     }
     AlertDialog(
@@ -339,15 +345,19 @@ private fun DeviceEditorDialog(
                     Text(if (photoUri.isBlank()) "Добавить фотографию" else "Изменить фотографию")
                 }
                 if (photoUri.isNotBlank()) {
-                    AsyncImage(model = Uri.parse(photoUri), contentDescription = "Фото устройства",
+                    AsyncImage(model = PhotoStorage.resolve(photoUri), contentDescription = "Фото устройства",
                         modifier = Modifier.fillMaxWidth().height(150.dp))
                     TextButton(onClick = { photoUri = "" }) { Text("Убрать фотографию") }
                 }
+                photoError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(notes, { notes = it }, label = { Text("Заметки") }, minLines = 2)
             }
         },
         confirmButton = {
             Button(onClick = {
+                if (initial?.photoUri.orEmpty().isNotBlank() && initial?.photoUri != photoUri) {
+                    PhotoStorage.delete(initial?.photoUri.orEmpty())
+                }
                 onSave(DeviceEntity(
                     id = initial?.id ?: 0,
                     name = name.trim(),
@@ -393,6 +403,6 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("Copyright © 2026 Andarer")
         Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
             style = MaterialTheme.typography.bodySmall)
-        Text("Версия 0.2.1", style = MaterialTheme.typography.labelMedium)
+        Text("Версия 0.3.0", style = MaterialTheme.typography.labelMedium)
     }
 }
