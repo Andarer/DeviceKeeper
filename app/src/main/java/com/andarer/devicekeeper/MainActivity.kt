@@ -444,13 +444,14 @@ private fun DeviceEditorDialog(
 private fun RepairsScreen(modifier: Modifier = Modifier) {
     val vm: DevicesViewModel = viewModel()
     val devices by vm.devices.collectAsState()
+    val allDevices by vm.allDevices.collectAsState()
     val issues by vm.issues.collectAsState()
     val repairs by vm.repairs.collectAsState()
     var showIssueEditor by remember { mutableStateOf(false) }
     var showRepairEditor by remember { mutableStateOf(false) }
     var editingIssue by remember { mutableStateOf<IssueEntity?>(null) }
     var issueFilter by remember { mutableStateOf("Все") }
-    val deviceNames = devices.associate { it.id to it.name }
+    val deviceNames = allDevices.associate { it.id to it.name }
     val filteredIssues = issues.filter { issueFilter == "Все" || it.status == issueFilter }
 
     Scaffold(
