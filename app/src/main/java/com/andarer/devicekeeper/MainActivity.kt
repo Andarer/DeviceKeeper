@@ -387,13 +387,17 @@ private fun DeviceEditorDialog(
     var notes by remember(initial) { mutableStateOf(initial?.notes.orEmpty()) }
     var status by remember(initial) { mutableStateOf(initial?.status ?: "Активно") }
     var photoUri by remember(initial) { mutableStateOf(initial?.photoUri.orEmpty()) }
+    var stagedPhotoUri by remember(initial) { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var photoError by remember { mutableStateOf<String?>(null) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
             try {
-                photoUri = PhotoStorage.import(context, uri)
+                val imported = PhotoStorage.import(context, uri)
+                stagedPhotoUri?.let(PhotoStorage::delete)
+                stagedPhotoUri = imported
+                photoUri = imported
                 photoError = null
             } catch (error: Exception) {
                 photoError = error.localizedMessage ?: "Не удалось сохранить фотографию"
@@ -425,9 +429,6 @@ private fun DeviceEditorDialog(
         },
         confirmButton = {
             Button(onClick = {
-                if (initial?.photoUri.orEmpty().isNotBlank() && initial?.photoUri != photoUri) {
-                    PhotoStorage.delete(initial?.photoUri.orEmpty())
-                }
                 onSave(DeviceEntity(
                     id = initial?.id ?: 0,
                     name = name.trim(),
@@ -443,7 +444,10 @@ private fun DeviceEditorDialog(
                 ))
             }, enabled = name.isNotBlank()) { Text("Сохранить") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+        dismissButton = { TextButton(onClick = {
+            stagedPhotoUri?.let { staged -> if (staged != initial?.photoUri) PhotoStorage.delete(staged) }
+            onDismiss()
+        }) { Text("Отмена") } }
     )
 }
 
