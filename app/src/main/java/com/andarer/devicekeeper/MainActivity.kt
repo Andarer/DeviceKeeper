@@ -73,6 +73,8 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import com.andarer.devicekeeper.data.PhotoStorage
 import com.andarer.devicekeeper.data.local.DeviceEntity
+import com.andarer.devicekeeper.data.local.IssueEntity
+import com.andarer.devicekeeper.data.local.RepairEntity
 import com.andarer.devicekeeper.presentation.devices.DevicesViewModel
 import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
 
@@ -138,8 +140,7 @@ private fun DeviceKeeperApp() {
         when (selectedTab) {
             0 -> DashboardScreen(Modifier.padding(padding))
             1 -> DevicesScreen(Modifier.padding(padding))
-            2 -> PlaceholderScreen("Ремонты", "Здесь будут неисправности, диагностика и история работ.",
-                Icons.Filled.Build, Modifier.padding(padding))
+            2 -> RepairsScreen(Modifier.padding(padding))
             3 -> PlaceholderScreen("Корзина", "Здесь соберём запчасти и покупки у разных продавцов.",
                 Icons.Filled.ShoppingCart, Modifier.padding(padding))
             4 -> AboutScreen(Modifier.padding(padding))
@@ -151,6 +152,8 @@ private fun DeviceKeeperApp() {
 private fun DashboardScreen(modifier: Modifier = Modifier) {
     val vm: DevicesViewModel = viewModel()
     val count by vm.deviceCount.collectAsState()
+    val issueCount by vm.openIssueCount.collectAsState()
+    val repairCount by vm.repairCount.collectAsState()
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -161,10 +164,10 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SummaryCard("Устройства", count.toString(), Icons.Filled.PhoneAndroid, Modifier.weight(1f))
-            SummaryCard("Ремонты", "0", Icons.Filled.Build, Modifier.weight(1f))
+            SummaryCard("Открытые проблемы", issueCount.toString(), Icons.Filled.Build, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SummaryCard("Запчасти", "0", Icons.Filled.Build, Modifier.weight(1f))
+            SummaryCard("Записи о ремонте", repairCount.toString(), Icons.Filled.Build, Modifier.weight(1f))
             SummaryCard("В корзине", "0", Icons.Filled.ShoppingCart, Modifier.weight(1f))
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
@@ -431,6 +434,289 @@ private fun DeviceEditorDialog(
                     createdAt = initial?.createdAt ?: System.currentTimeMillis()
                 ))
             }, enabled = name.isNotBlank()) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
+}
+
+
+@Composable
+private fun RepairsScreen(modifier: Modifier = Modifier) {
+    val vm: DevicesViewModel = viewModel()
+    val devices by vm.devices.collectAsState()
+    val issues by vm.issues.collectAsState()
+    val repairs by vm.repairs.collectAsState()
+    var showIssueEditor by remember { mutableStateOf(false) }
+    var showRepairEditor by remember { mutableStateOf(false) }
+    var editingIssue by remember { mutableStateOf<IssueEntity?>(null) }
+    var issueFilter by remember { mutableStateOf("Все") }
+    val deviceNames = devices.associate { it.id to it.name }
+    val filteredIssues = issues.filter { issueFilter == "Все" || it.status == issueFilter }
+
+    Scaffold(
+        modifier = modifier,
+        floatingActionButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FloatingActionButton(onClick = { showRepairEditor = true }) {
+                    Icon(Icons.Filled.Build, contentDescription = "Добавить ремонт")
+                }
+                FloatingActionButton(onClick = { editingIssue = null; showIssueEditor = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Добавить неисправность")
+                }
+            }
+        }
+    ) { inner ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(inner).padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 12.dp)) {
+                    Text("Неисправности", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text("Зафиксируй проблему, её приоритет и ход диагностики.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ChoiceSelector("Фильтр по статусу", issueFilter,
+                        listOf("Все", "Новая", "Диагностируется", "Ожидает детали", "В работе", "Решена", "Закрыта")
+                    ) { issueFilter = it }
+                }
+            }
+            if (filteredIssues.isEmpty()) {
+                item {
+                    Text(if (issues.isEmpty()) "Пока нет неисправностей. Нажми +, чтобы добавить первую."
+                        else "По выбранному статусу проблем нет.",
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                items(filteredIssues, key = { "issue-${it.id}" }) { issue ->
+                    IssueCard(
+                        issue = issue,
+                        deviceName = deviceNames[issue.deviceId] ?: "Устройство #${issue.deviceId}",
+                        onEdit = { editingIssue = issue; showIssueEditor = true },
+                        onStatus = { vm.setIssueStatus(issue.id, it) }
+                    )
+                }
+            }
+            item {
+                Text("История ремонтов", style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+                Text("Записи о выполненных работах и затратах.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (repairs.isEmpty()) {
+                item {
+                    Text("Ремонтные работы пока не зарегистрированы.",
+                        modifier = Modifier.padding(vertical = 18.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                items(repairs, key = { "repair-${it.id}" }) { repair ->
+                    RepairCard(
+                        repair = repair,
+                        deviceName = deviceNames[repair.deviceId] ?: "Устройство #${repair.deviceId}"
+                    )
+                }
+            }
+            item { Spacer(Modifier.height(88.dp)) }
+        }
+    }
+
+    if (showIssueEditor) {
+        IssueEditorDialog(
+            initial = editingIssue,
+            devices = devices,
+            onDismiss = { showIssueEditor = false; editingIssue = null },
+            onSave = { vm.saveIssue(it); showIssueEditor = false; editingIssue = null }
+        )
+    }
+    if (showRepairEditor) {
+        RepairEditorDialog(
+            devices = devices,
+            issues = issues,
+            onDismiss = { showRepairEditor = false },
+            onSave = { vm.saveRepair(it); showRepairEditor = false }
+        )
+    }
+}
+
+@Composable
+private fun IssueCard(
+    issue: IssueEntity,
+    deviceName: String,
+    onEdit: () -> Unit,
+    onStatus: (String) -> Unit
+) {
+    Card(shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(issue.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(deviceName, style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = onEdit) { Text("Изменить") }
+            }
+            Text("Статус: ${issue.status} · Приоритет: ${issue.priority}",
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            if (issue.description.isNotBlank()) Text(issue.description)
+            if (issue.diagnosis.isNotBlank()) Text("Диагностика: ${issue.diagnosis}")
+            if (issue.status != "Решена" && issue.status != "Закрыта") {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { onStatus("В работе") }) { Text("В работу") }
+                    TextButton(onClick = { onStatus("Решена") }) { Text("Решена") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepairCard(repair: RepairEntity, deviceName: String) {
+    val total = repair.laborCostMinor + repair.partsCostMinor
+    Card(shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(repair.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(deviceName, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (repair.diagnosis.isNotBlank()) Text("Причина: ${repair.diagnosis}")
+            if (repair.workDescription.isNotBlank()) Text("Работы: ${repair.workDescription}")
+            if (repair.partsDescription.isNotBlank()) Text("Детали: ${repair.partsDescription}")
+            Text("Работа: ${formatMoney(repair.laborCostMinor)} ${repair.currencyCode} · Детали: ${formatMoney(repair.partsCostMinor)} ${repair.currencyCode}",
+                style = MaterialTheme.typography.bodySmall)
+            Text("Итого: ${formatMoney(total)} ${repair.currencyCode}",
+                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+private fun formatMoney(minor: Long): String = "%.2f".format(minor / 100.0)
+
+@Composable
+private fun DevicePicker(devices: List<DeviceEntity>, selectedId: Long?, onSelected: (Long) -> Unit) {
+    val selected = devices.firstOrNull { it.id == selectedId }
+    ChoiceSelector(
+        "Устройство",
+        selected?.let { "${it.name} (#${it.id})" } ?: "Выбрать устройство",
+        devices.map { "${it.name} (#${it.id})" }
+    ) { label ->
+        devices.firstOrNull { "${it.name} (#${it.id})" == label }?.let { onSelected(it.id) }
+    }
+}
+
+@Composable
+private fun IssueEditorDialog(
+    initial: IssueEntity?,
+    devices: List<DeviceEntity>,
+    onDismiss: () -> Unit,
+    onSave: (IssueEntity) -> Unit
+) {
+    var deviceId by remember(initial) { mutableStateOf(initial?.deviceId ?: devices.firstOrNull()?.id) }
+    var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
+    var description by remember(initial) { mutableStateOf(initial?.description.orEmpty()) }
+    var diagnosis by remember(initial) { mutableStateOf(initial?.diagnosis.orEmpty()) }
+    var status by remember(initial) { mutableStateOf(initial?.status ?: "Новая") }
+    var priority by remember(initial) { mutableStateOf(initial?.priority ?: "Обычный") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Новая неисправность" else "Изменить неисправность") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (devices.isEmpty()) Text("Сначала добавь устройство в каталог.")
+                else DevicePicker(devices, deviceId) { deviceId = it }
+                OutlinedTextField(title, { title = it }, label = { Text("Краткое название *") }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text("Симптомы и описание") }, minLines = 2)
+                OutlinedTextField(diagnosis, { diagnosis = it }, label = { Text("Диагностика") }, minLines = 2)
+                ChoiceSelector("Статус", status,
+                    listOf("Новая", "Диагностируется", "Ожидает детали", "В работе", "Решена", "Закрыта")) { status = it }
+                ChoiceSelector("Приоритет", priority,
+                    listOf("Низкий", "Обычный", "Высокий", "Критический")) { priority = it }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = title.isNotBlank() && deviceId != null,
+                onClick = {
+                    val now = System.currentTimeMillis()
+                    onSave(IssueEntity(
+                        id = initial?.id ?: 0,
+                        deviceId = deviceId!!,
+                        title = title.trim(),
+                        description = description.trim(),
+                        diagnosis = diagnosis.trim(),
+                        status = status,
+                        priority = priority,
+                        reportedAt = initial?.reportedAt ?: now,
+                        resolvedAt = if (status == "Решена" || status == "Закрыта") initial?.resolvedAt ?: now else null,
+                        createdAt = initial?.createdAt ?: now
+                    ))
+                }
+            ) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
+}
+
+@Composable
+private fun RepairEditorDialog(
+    devices: List<DeviceEntity>,
+    issues: List<IssueEntity>,
+    onDismiss: () -> Unit,
+    onSave: (RepairEntity) -> Unit
+) {
+    var deviceId by remember { mutableStateOf(devices.firstOrNull()?.id) }
+    var issueId by remember { mutableStateOf<Long?>(null) }
+    var title by remember { mutableStateOf("") }
+    var diagnosis by remember { mutableStateOf("") }
+    var work by remember { mutableStateOf("") }
+    var parts by remember { mutableStateOf("") }
+    var labor by remember { mutableStateOf("0") }
+    var partsCost by remember { mutableStateOf("0") }
+    val deviceIssues = issues.filter { it.deviceId == deviceId }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Новая запись о ремонте") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (devices.isEmpty()) Text("Сначала добавь устройство в каталог.")
+                else DevicePicker(devices, deviceId) { deviceId = it; issueId = null }
+                if (deviceIssues.isNotEmpty()) {
+                    ChoiceSelector("Связанная неисправность",
+                        deviceIssues.firstOrNull { it.id == issueId }?.title ?: "Без привязки",
+                        listOf("Без привязки") + deviceIssues.map { it.title + " (#" + it.id + ")" }
+                    ) { selected ->
+                        issueId = if (selected == "Без привязки") null
+                        else deviceIssues.firstOrNull { selected == it.title + " (#" + it.id + ")" }?.id
+                    }
+                }
+                OutlinedTextField(title, { title = it }, label = { Text("Название ремонта *") }, singleLine = true)
+                OutlinedTextField(diagnosis, { diagnosis = it }, label = { Text("Причина / диагноз") }, minLines = 2)
+                OutlinedTextField(work, { work = it }, label = { Text("Выполненные работы") }, minLines = 2)
+                OutlinedTextField(parts, { parts = it }, label = { Text("Использованные детали") }, minLines = 2)
+                OutlinedTextField(labor, { labor = it }, label = { Text("Стоимость работ, грн") }, singleLine = true)
+                OutlinedTextField(partsCost, { partsCost = it }, label = { Text("Стоимость деталей, грн") }, singleLine = true)
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = title.isNotBlank() && deviceId != null &&
+                    (labor.toDoubleOrNull() ?: -1.0) >= 0 &&
+                    (partsCost.toDoubleOrNull() ?: -1.0) >= 0,
+                onClick = {
+                    val now = System.currentTimeMillis()
+                    onSave(RepairEntity(
+                        deviceId = deviceId!!,
+                        issueId = issueId,
+                        title = title.trim(),
+                        diagnosis = diagnosis.trim(),
+                        workDescription = work.trim(),
+                        partsDescription = parts.trim(),
+                        laborCostMinor = ((labor.toDoubleOrNull() ?: 0.0) * 100).toLong(),
+                        partsCostMinor = ((partsCost.toDoubleOrNull() ?: 0.0) * 100).toLong(),
+                        performedAt = now,
+                        createdAt = now
+                    ))
+                }
+            ) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
     )
