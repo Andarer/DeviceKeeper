@@ -240,7 +240,9 @@ object BackupManager {
         val database = context.getDatabasePath(DATABASE_NAME)
         val photos = File(context.filesDir, PHOTO_DIRECTORY)
         val rollback = File(context.filesDir, "restore_rollback")
-        rollback.deleteRecursively()
+        require(!rollback.exists()) {
+            "Обнаружены сохранённые данные предыдущего неудачного восстановления. Они оставлены для защиты исходной базы."
+        }
         rollback.mkdirs()
         val oldDb = File(rollback, DATABASE_NAME)
         val oldWal = File(rollback, "$DATABASE_NAME-wal")
@@ -285,11 +287,22 @@ object BackupManager {
         } catch (error: Throwable) {
             if (installedDb) database.delete()
             if (installedPhotos || (movedPhotos && photos.exists())) photos.deleteRecursively()
-            if (movedDb) oldDb.renameTo(database)
-            if (movedWal) oldWal.renameTo(File(database.absolutePath + "-wal"))
-            if (movedShm) oldShm.renameTo(File(database.absolutePath + "-shm"))
-            if (movedPhotos) oldPhotos.renameTo(photos)
-            throw error
+            var rollbackComplete = true
+            if (movedDb) rollbackComplete = oldDb.renameTo(database) && rollbackComplete
+            if (movedWal) rollbackComplete = oldWal.renameTo(File(database.absolutePath + "-wal")) && rollbackComplete
+            if (movedShm) rollbackComplete = oldShm.renameTo(File(database.absolutePath + "-shm")) && rollbackComplete
+            if (movedPhotos) rollbackComplete = oldPhotos.renameTo(photos) && rollbackComplete
+            if (rollbackComplete) {
+                rollback.deleteRecursively()
+                pending.deleteRecursively()
+            } else {
+                File(pending, "RESTORE_PENDING").renameTo(File(pending, "RESTORE_FAILED"))
+            }
+            throw IllegalStateException(
+                if (rollbackComplete) "Восстановление отменено. Исходные данные возвращены."
+                else "Ошибка отката. Резервные копии исходных файлов сохранены во внутреннем хранилище приложения.",
+                error
+            )
         }
     }
 
