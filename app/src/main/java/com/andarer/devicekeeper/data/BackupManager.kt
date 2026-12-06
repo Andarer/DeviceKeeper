@@ -200,26 +200,35 @@ object BackupManager {
                 }
                 val photos = File(staging, PHOTO_DIRECTORY)
                 val newRoot = File(context.filesDir, PHOTO_DIRECTORY).absolutePath
+                // Read rows first, then update after closing each cursor. This avoids
+                // mutating a table while its cursor is still iterating over that table.
+                val devicePhotos = mutableListOf<Pair<Long, String>>()
                 sqlite.rawQuery("SELECT id, photoUri FROM devices WHERE photoUri != ''", null).use { cursor ->
                     while (cursor.moveToNext()) {
-                        val old = cursor.getString(1)
-                        if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
-                            val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
-                            require(File(photos, relative).isFile) { "Не найдена фотография: $relative" }
-                            sqlite.execSQL("UPDATE devices SET photoUri = ? WHERE id = ?",
-                                arrayOf("$newRoot/$relative", cursor.getLong(0)))
-                        }
+                        devicePhotos += cursor.getLong(0) to cursor.getString(1)
                     }
                 }
+                devicePhotos.forEach { (id, old) ->
+                    if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
+                        val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
+                        require(File(photos, relative).isFile) { "Не найдена фотография: $relative" }
+                        sqlite.execSQL("UPDATE devices SET photoUri = ? WHERE id = ?",
+                            arrayOf("$newRoot/$relative", id))
+                    }
+                }
+
+                val attachmentFiles = mutableListOf<Pair<Long, String>>()
                 sqlite.rawQuery("SELECT id, fileUri FROM attachments WHERE fileUri != ''", null).use { cursor ->
                     while (cursor.moveToNext()) {
-                        val old = cursor.getString(1)
-                        if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
-                            val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
-                            require(File(photos, relative).isFile) { "Не найдено вложение: $relative" }
-                            sqlite.execSQL("UPDATE attachments SET fileUri = ? WHERE id = ?",
-                                arrayOf("$newRoot/$relative", cursor.getLong(0)))
-                        }
+                        attachmentFiles += cursor.getLong(0) to cursor.getString(1)
+                    }
+                }
+                attachmentFiles.forEach { (id, old) ->
+                    if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
+                        val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
+                        require(File(photos, relative).isFile) { "Не найдено вложение: $relative" }
+                        sqlite.execSQL("UPDATE attachments SET fileUri = ? WHERE id = ?",
+                            arrayOf("$newRoot/$relative", id))
                     }
                 }
             } finally {
