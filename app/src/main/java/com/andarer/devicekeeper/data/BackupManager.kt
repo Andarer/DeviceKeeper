@@ -211,7 +211,12 @@ object BackupManager {
                 devicePhotos.forEach { (id, old) ->
                     if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
                         val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
-                        require(File(photos, relative).isFile) { "Не найдена фотография: $relative" }
+                        val photoFile = File(photos, relative)
+                        val photoRoot = photos.canonicalPath + File.separator
+                        require(relative.isNotBlank() && !relative.split('/').any { it == ".." || it.isBlank() } &&
+                            photoFile.canonicalPath.startsWith(photoRoot) && photoFile.isFile) {
+                            "Не найдена или небезопасна фотография: $relative"
+                        }
                         sqlite.execSQL("UPDATE devices SET photoUri = ? WHERE id = ?",
                             arrayOf("$newRoot/$relative", id))
                     }
@@ -226,7 +231,12 @@ object BackupManager {
                 attachmentFiles.forEach { (id, old) ->
                     if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
                         val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
-                        require(File(photos, relative).isFile) { "Не найдено вложение: $relative" }
+                        val attachmentFile = File(photos, relative)
+                        val photoRoot = photos.canonicalPath + File.separator
+                        require(relative.isNotBlank() && !relative.split('/').any { it == ".." || it.isBlank() } &&
+                            attachmentFile.canonicalPath.startsWith(photoRoot) && attachmentFile.isFile) {
+                            "Не найдено или небезопасно вложение: $relative"
+                        }
                         sqlite.execSQL("UPDATE attachments SET fileUri = ? WHERE id = ?",
                             arrayOf("$newRoot/$relative", id))
                     }
