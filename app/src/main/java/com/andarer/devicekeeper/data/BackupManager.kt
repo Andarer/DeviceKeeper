@@ -343,11 +343,17 @@ object BackupManager {
             require(rollback.deleteRecursively()) { "Не удалось очистить незавершённый журнал" }
             return false
         }
-        val state = journal.readLines().mapNotNull { line ->
+        val journalLines = journal.readLines()
+        val state = journalLines.mapNotNull { line ->
             val separator = line.indexOf('=')
             if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
         }.toMap()
-        require(state["version"] == "1") { "Неизвестная версия журнала восстановления" }
+        require(state.size == journalLines.size && state.keys == setOf("version", "database", "wal", "shm", "photos")) {
+            "Повреждён журнал восстановления. Исходные файлы сохранены."
+        }
+        require(state["version"] == "1" && listOf("database", "wal", "shm", "photos").all { state[it] == "true" || state[it] == "false" }) {
+            "Некорректные данные журнала восстановления. Исходные файлы сохранены."
+        }
         val pending = File(context.filesDir, "restore_pending")
         if (File(rollback, "RESTORE_COMMITTED").isFile) {
             require(rollback.deleteRecursively()) { "Не удалось очистить завершённое восстановление" }
