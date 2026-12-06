@@ -467,6 +467,7 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
     }
     var showIssueEditor by remember { mutableStateOf(false) }
     var showRepairEditor by remember { mutableStateOf(false) }
+    var editingRepair by remember { mutableStateOf<RepairEntity?>(null) }
     var editingIssue by remember { mutableStateOf<IssueEntity?>(null) }
     var issueFilter by remember { mutableStateOf("Все") }
     val deviceNames = allDevices.associate { it.id to it.name }
@@ -476,7 +477,7 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
         modifier = modifier,
         floatingActionButton = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FloatingActionButton(onClick = { showRepairEditor = true }) {
+                FloatingActionButton(onClick = { editingRepair = null; showRepairEditor = true }) {
                     Icon(Icons.Filled.Build, contentDescription = "Добавить ремонт")
                 }
                 FloatingActionButton(onClick = { editingIssue = null; showIssueEditor = true }) {
@@ -536,6 +537,7 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
                     RepairCard(
                         repair = repair,
                         deviceName = deviceNames[repair.deviceId] ?: "Устройство #${repair.deviceId}",
+                        onEdit = { editingRepair = repair; showRepairEditor = true },
                         attachments = attachments.filter { it.ownerType == "repair" && it.ownerId == repair.id },
                         onAddAttachments = { pendingAttachmentOwner = ("repair" to repair.id); attachmentPicker.launch(arrayOf("*/*")) },
                         onDeleteAttachment = vm::deleteAttachment
@@ -556,10 +558,11 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
     }
     if (showRepairEditor) {
         RepairEditorDialog(
-            devices = devices,
+            initial = editingRepair,
+            devices = allDevices.filter { !it.isArchived },
             issues = issues,
-            onDismiss = { showRepairEditor = false },
-            onSave = { vm.saveRepair(it); showRepairEditor = false }
+            onDismiss = { showRepairEditor = false; editingRepair = null },
+            onSave = { vm.saveRepair(it); showRepairEditor = false; editingRepair = null }
         )
     }
 }
@@ -603,6 +606,7 @@ private fun IssueCard(
 private fun RepairCard(
     repair: RepairEntity,
     deviceName: String,
+    onEdit: () -> Unit,
     attachments: List<AttachmentEntity>,
     onAddAttachments: () -> Unit,
     onDeleteAttachment: (Long) -> Unit
@@ -610,7 +614,10 @@ private fun RepairCard(
     val total = repair.laborCostMinor + repair.partsCostMinor
     Card(shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(repair.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(repair.title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onEdit) { Text("Изменить") }
+            }
             Text(deviceName, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (repair.diagnosis.isNotBlank()) Text("Причина: ${repair.diagnosis}")
@@ -753,35 +760,40 @@ private fun IssueEditorDialog(
 
 @Composable
 private fun RepairEditorDialog(
+    initial: RepairEntity?,
     devices: List<DeviceEntity>,
     issues: List<IssueEntity>,
     onDismiss: () -> Unit,
     onSave: (RepairEntity) -> Unit
 ) {
-    var deviceId by remember { mutableStateOf(devices.firstOrNull()?.id) }
-    var issueId by remember { mutableStateOf<Long?>(null) }
-    var title by remember { mutableStateOf("") }
-    var diagnosis by remember { mutableStateOf("") }
-    var work by remember { mutableStateOf("") }
-    var parts by remember { mutableStateOf("") }
-    var labor by remember { mutableStateOf("0") }
-    var partsCost by remember { mutableStateOf("0") }
+    var deviceId by remember(initial) { mutableStateOf(initial?.deviceId ?: devices.firstOrNull()?.id) }
+    var issueId by remember(initial) { mutableStateOf(initial?.issueId) }
+    var title by remember(initial) { mutableStateOf(initial?.title.orEmpty()) }
+    var diagnosis by remember(initial) { mutableStateOf(initial?.diagnosis.orEmpty()) }
+    var work by remember(initial) { mutableStateOf(initial?.workDescription.orEmpty()) }
+    var parts by remember(initial) { mutableStateOf(initial?.partsDescription.orEmpty()) }
+    var labor by remember(initial) { mutableStateOf(initial?.laborCostMinor?.let { "%.2f".format(java.util.Locale.US, it / 100.0) } ?: "0") }
+    var partsCost by remember(initial) { mutableStateOf(initial?.partsCostMinor?.let { "%.2f".format(java.util.Locale.US, it / 100.0) } ?: "0") }
     val deviceIssues = issues.filter { it.deviceId == deviceId }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Новая запись о ремонте") },
+        title = { Text(if (initial == null) "Новая запись о ремонте" else "Изменить запись о ремонте") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (devices.isEmpty()) Text("Сначала добавь устройство в каталог.")
+                if (devices.isEmpty()) Text("Сначала добавь активное устройство в каталог.")
                 else DevicePicker(devices, deviceId) { deviceId = it; issueId = null }
                 if (deviceIssues.isNotEmpty()) {
                     ChoiceSelector("Связанная неисправность",
-                        deviceIssues.firstOrNull { it.id == issueId }?.title ?: "Без привязки",
+                        deviceIssues.firstOrNull { it.id == issueId }?.let { it.title + " (#" + it.id + ")" } ?: "Без привязки",
                         listOf("Без привязки") + deviceIssues.map { it.title + " (#" + it.id + ")" }
                     ) { selected ->
                         issueId = if (selected == "Без привязки") null
                         else deviceIssues.firstOrNull { selected == it.title + " (#" + it.id + ")" }?.id
                     }
+                } else {
+                    Text("Для этого устройства нет зарегистрированных неисправностей.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 OutlinedTextField(title, { title = it }, label = { Text("Название ремонта *") }, singleLine = true)
                 OutlinedTextField(diagnosis, { diagnosis = it }, label = { Text("Причина / диагноз") }, minLines = 2)
@@ -794,11 +806,11 @@ private fun RepairEditorDialog(
         confirmButton = {
             Button(
                 enabled = title.isNotBlank() && deviceId != null &&
-                    parseMoneyMinor(labor) != null &&
-                    parseMoneyMinor(partsCost) != null,
+                    parseMoneyMinor(labor) != null && parseMoneyMinor(partsCost) != null,
                 onClick = {
                     val now = System.currentTimeMillis()
                     onSave(RepairEntity(
+                        id = initial?.id ?: 0,
                         deviceId = deviceId!!,
                         issueId = issueId,
                         title = title.trim(),
@@ -807,8 +819,10 @@ private fun RepairEditorDialog(
                         partsDescription = parts.trim(),
                         laborCostMinor = parseMoneyMinor(labor) ?: 0L,
                         partsCostMinor = parseMoneyMinor(partsCost) ?: 0L,
-                        performedAt = now,
-                        createdAt = now
+                        currencyCode = initial?.currencyCode ?: "UAH",
+                        performedAt = initial?.performedAt ?: now,
+                        warrantyUntil = initial?.warrantyUntil,
+                        createdAt = initial?.createdAt ?: now
                     ))
                 }
             ) { Text("Сохранить") }
