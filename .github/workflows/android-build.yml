@@ -28,6 +28,12 @@ jobs:
           gradle-version: "8.9"
       - name: Assemble debug APK
         run: gradle assembleDebug
+      - name: Run Room instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: gradle connectedDebugAndroidTest
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
