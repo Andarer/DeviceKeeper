@@ -40,4 +40,13 @@ interface DeviceDao {
 
     @Query("SELECT COUNT(*) FROM devices WHERE isArchived = 0")
     fun observeCount(): Flow<Int>
+
+    @Insert
+    suspend fun insertAttachment(attachment: AttachmentEntity): Long
+
+    @Query("SELECT * FROM attachments WHERE ownerType = :ownerType AND ownerId = :ownerId ORDER BY createdAt DESC")
+    fun observeAttachments(ownerType: String, ownerId: Long): Flow<List<AttachmentEntity>>
+
+    @Query("DELETE FROM attachments WHERE id = :attachmentId")
+    suspend fun deleteAttachment(attachmentId: Long)
 }
