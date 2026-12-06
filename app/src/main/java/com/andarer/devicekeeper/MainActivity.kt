@@ -58,7 +58,8 @@ private val destinations = listOf(
     AppDestination("Главная", "⌂"),
     AppDestination("Устройства", "▣"),
     AppDestination("Ремонты", "🔧"),
-    AppDestination("Корзина", "🛒")
+    AppDestination("Корзина", "🛒"),
+    AppDestination("О приложении", "ⓘ")
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -93,6 +94,7 @@ private fun DeviceKeeperApp() {
             1 -> PlaceholderScreen("Устройства", "Здесь появится каталог твоей техники.")
             2 -> PlaceholderScreen("Ремонты", "Здесь будут неисправности, диагностика и история работ.")
             3 -> PlaceholderScreen("Корзина", "Здесь соберём запчасти и покупки у разных продавцов.")
+            4 -> AboutScreen()
         }
     }
 }
@@ -154,5 +156,28 @@ private fun PlaceholderScreen(title: String, description: String) {
         Spacer(Modifier.height(20.dp))
         Text("Раздел будет реализован в следующих версиях.",
             style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun AboutScreen() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("О приложении", style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold)
+        Text("DeviceKeeper", style = MaterialTheme.typography.titleLarge)
+        Text("Личный менеджер устройств, ремонтов, запчастей и закупок.")
+        Spacer(Modifier.height(8.dp))
+        Text("Автор и владелец проекта", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Andarer", style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold)
+        Text("Артур Гиренко")
+        Text("Copyright © 2026 Andarer")
+        Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
+            style = MaterialTheme.typography.bodySmall)
+        Text("Версия 0.1.0", style = MaterialTheme.typography.labelMedium)
     }
 }
