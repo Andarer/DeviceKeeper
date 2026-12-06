@@ -82,7 +82,7 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
                 ))
             } catch (error: Exception) {
                 PhotoStorage.delete(path)
-                throw error
+                return@launch
             }
         }
     }
