@@ -53,6 +53,10 @@ class BackupRestoreRecoveryTest {
             write(File(database.absolutePath + "-wal"), "partial-wal")
             write(File(database.absolutePath + "-shm"), "partial-shm")
             write(File(photos, "photo.jpg"), "new-photo")
+            // The archive was still queued when the previous process crashed.
+            // Recovery must roll back and must not immediately replay this archive.
+            write(File(context.filesDir, "restore_pending/database/devicekeeper.db"), "queued-new-db")
+            write(File(context.filesDir, "restore_pending/RESTORE_PENDING"), "DeviceKeeper restore v1")
             journal(rollback)
 
             val result = BackupManager.applyPendingRestore(context)
@@ -63,6 +67,7 @@ class BackupRestoreRecoveryTest {
             assertTrue(File(database.absolutePath + "-shm").readText() == "old-shm")
             assertTrue(File(photos, "photo.jpg").readText() == "old-photo")
             assertFalse(rollback.exists())
+            assertFalse(File(context.filesDir, "restore_pending").exists())
         } finally {
             root.deleteRecursively()
         }
