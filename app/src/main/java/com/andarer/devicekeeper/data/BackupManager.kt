@@ -21,6 +21,22 @@ import java.util.zip.ZipOutputStream
  * Creates a portable ZIP backup containing the Room database and all locally stored media.
  * The caller supplies an output URI obtained from Android's Storage Access Framework.
  */
+internal fun isSafeRestoreEntryName(name: String): Boolean {
+    if (name.isBlank() || name.startsWith("/") || name.contains("\\\\")) return false
+    if (name.split('/').any { it == ".." || it.isBlank() }) return false
+    return name == "BACKUP_INFO.txt" ||
+        name == "database/devicekeeper.db" ||
+        name == "database/devicekeeper.db-wal" ||
+        name == "database/devicekeeper.db-shm" ||
+        name.startsWith("device_photos/")
+}
+
+internal fun isSafeRestoreMediaPath(relative: String): Boolean =
+    relative.isNotBlank() &&
+        !relative.startsWith("/") &&
+        !relative.contains("\\\\") &&
+        relative.split('/').none { it == ".." || it.isBlank() || it == "." }
+
 object BackupManager {
     private const val DATABASE_NAME = "devicekeeper.db"
     private const val PHOTO_DIRECTORY = "device_photos"
@@ -121,11 +137,9 @@ object BackupManager {
                         count++
                         require(count <= 10000) { "В архиве слишком много файлов" }
                         val name = entry.name
-                        require(!entry.isDirectory && !name.startsWith("/") && !name.contains("\\") &&
-                            name.split('/').none { it == ".." || it.isBlank() }) { "Небезопасный путь в архиве" }
-                        require(name == "BACKUP_INFO.txt" || name == "database/$DATABASE_NAME" ||
-                            name == "database/$DATABASE_NAME-wal" || name == "database/$DATABASE_NAME-shm" ||
-                            name.startsWith("$PHOTO_DIRECTORY/")) { "Неизвестный элемент архива: $name" }
+                        require(!entry.isDirectory && isSafeRestoreEntryName(name)) {
+                            "Небезопасный путь или неизвестный элемент архива: $name"
+                        }
                         require(seen.add(name)) { "Повторяющийся элемент архива: $name" }
                         if (name == "BACKUP_INFO.txt") {
                             val bytes = ByteArrayOutputStream()
@@ -213,7 +227,7 @@ object BackupManager {
                         val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
                         val photoFile = File(photos, relative)
                         val photoRoot = photos.canonicalPath + File.separator
-                        require(relative.isNotBlank() && !relative.split('/').any { it == ".." || it.isBlank() } &&
+                        require(isSafeRestoreMediaPath(relative) &&
                             photoFile.canonicalPath.startsWith(photoRoot) && photoFile.isFile) {
                             "Не найдена или небезопасна фотография: $relative"
                         }
