@@ -36,6 +36,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -197,6 +199,14 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
     var editing by remember { mutableStateOf<DeviceEntity?>(null) }
     var pendingArchive by remember { mutableStateOf<DeviceEntity?>(null) }
     var showArchived by remember { mutableStateOf(false) }
+    var categoryFilter by remember { mutableStateOf("Все категории") }
+    var statusFilter by remember { mutableStateOf("Все состояния") }
+    val categoryOptions = listOf("Все категории") + devices.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+    val statusOptions = listOf("Все состояния") + devices.map { it.status }.filter { it.isNotBlank() }.distinct().sorted()
+    val visibleDevices = devices.filter { device ->
+        (categoryFilter == "Все категории" || device.category == categoryFilter) &&
+            (statusFilter == "Все состояния" || device.status == statusFilter)
+    }
 
     Scaffold(
         modifier = modifier,
@@ -216,7 +226,7 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (showArchived) "Архив: ${devices.size}" else "Устройств: ${devices.size}",
+                Text(if (showArchived) "Архив: ${visibleDevices.size}" else "Устройств: ${visibleDevices.size}",
                     modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                 Text("Архив", style = MaterialTheme.typography.labelMedium)
                 Switch(checked = showArchived, onCheckedChange = {
@@ -224,9 +234,21 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                     vm.showArchived(it)
                 })
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    ChoiceSelector("Категория", categoryFilter, categoryOptions) { categoryFilter = it }
+                }
+                Box(Modifier.weight(1f)) {
+                    ChoiceSelector("Состояние", statusFilter, statusOptions) { statusFilter = it }
+                }
+            }
+            if (categoryFilter != "Все категории" || statusFilter != "Все состояния") {
+                TextButton(onClick = { categoryFilter = "Все категории"; statusFilter = "Все состояния" }) {
+                    Text("Сбросить фильтры")
+                }
+            }
             Spacer(Modifier.height(8.dp))
-            Spacer(Modifier.height(8.dp))
-            if (devices.isEmpty()) {
+            if (visibleDevices.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Filled.PhoneAndroid, contentDescription = null,
@@ -240,7 +262,7 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(devices, key = { it.id }) { device ->
+                    items(visibleDevices, key = { it.id }) { device ->
                         DeviceCard(device,
                             onEdit = { editing = device; showEditor = true },
                             onArchive = { pendingArchive = device },
@@ -270,6 +292,42 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
             onDismiss = { showEditor = false; editing = null },
             onSave = { vm.save(it); showEditor = false; editing = null }
         )
+    }
+}
+
+private val deviceCategories = listOf(
+    "Смартфон", "Планшет", "Ноутбук", "Компьютер", "Телевизор",
+    "Бытовая техника", "Автомобиль", "Генератор", "Другое"
+)
+
+private val deviceStatuses = listOf(
+    "Активно", "Требует ремонта", "В ремонте", "Выведено из эксплуатации"
+)
+
+@Composable
+private fun ChoiceSelector(
+    label: String,
+    value: String,
+    options: List<String>,
+    onSelected: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column {
+        Text(label, style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box {
+            OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(value, maxLines = 1)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.distinct().forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = { onSelected(option); expanded = false }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -336,11 +394,11 @@ private fun DeviceEditorDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Название *") }, singleLine = true)
-                OutlinedTextField(category, { category = it }, label = { Text("Категория") }, singleLine = true)
+                ChoiceSelector("Категория", category, deviceCategories.filter { it != category } + category) { category = it }
                 OutlinedTextField(manufacturer, { manufacturer = it }, label = { Text("Производитель") }, singleLine = true)
                 OutlinedTextField(model, { model = it }, label = { Text("Модель") }, singleLine = true)
                 OutlinedTextField(serial, { serial = it }, label = { Text("Серийный номер") }, singleLine = true)
-                OutlinedTextField(status, { status = it }, label = { Text("Состояние") }, singleLine = true)
+                ChoiceSelector("Состояние", status, deviceStatuses.filter { it != status } + status) { status = it }
                 OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }) {
                     Text(if (photoUri.isBlank()) "Добавить фотографию" else "Изменить фотографию")
                 }
