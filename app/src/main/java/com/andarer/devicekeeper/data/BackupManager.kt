@@ -335,8 +335,12 @@ object BackupManager {
         if (!rollback.exists()) return false
         val journal = File(rollback, "RESTORE_JOURNAL")
         if (!journal.isFile) {
-            require(rollback.list()?.isEmpty() == true) { "Найдены резервные файлы без журнала. Они сохранены для ручной проверки." }
-            require(rollback.delete()) { "Не удалось удалить пустой каталог отката" }
+            // The journal is atomically renamed before any live file is moved.
+            val leftovers = rollback.list()?.toSet().orEmpty()
+            require(leftovers.isEmpty() || leftovers == setOf("RESTORE_JOURNAL.tmp")) {
+                "Найдены резервные файлы без журнала. Они сохранены для ручной проверки."
+            }
+            require(rollback.deleteRecursively()) { "Не удалось очистить незавершённый журнал" }
             return false
         }
         val state = journal.readLines().mapNotNull { line ->
