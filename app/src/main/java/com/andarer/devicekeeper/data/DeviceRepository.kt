@@ -16,6 +16,6 @@ class DeviceRepository(private val dao: DeviceDao) {
         else dao.update(device.copy(updatedAt = now))
     }
 
-    suspend fun archive(device: DeviceEntity) = dao.setArchived(device.id, true)
-    suspend fun restore(device: DeviceEntity) = dao.setArchived(device.id, false)
+    suspend fun archive(device: DeviceEntity) = dao.setArchived(device.id, true, System.currentTimeMillis())
+    suspend fun restore(device: DeviceEntity) = dao.setArchived(device.id, false, System.currentTimeMillis())
 }
