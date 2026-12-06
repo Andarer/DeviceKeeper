@@ -6,7 +6,9 @@ import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipInputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -97,6 +99,181 @@ object BackupManager {
                 zip.closeEntry()
             }
             filesToArchive.size
+        }
+    }
+
+
+    suspend fun stageRestore(context: Context, source: Uri): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val staging = File(context.filesDir, "restore_importing")
+            val pending = File(context.filesDir, "restore_pending")
+            staging.deleteRecursively()
+            staging.mkdirs()
+            val seen = linkedSetOf<String>()
+            val hashes = linkedMapOf<String, String>()
+            var manifestText: String? = null
+            var totalBytes = 0L
+            requireNotNull(context.contentResolver.openInputStream(source)) { "Не удалось открыть архив" }.use { raw ->
+                ZipInputStream(raw.buffered()).use { zip ->
+                    var count = 0
+                    while (true) {
+                        val entry = zip.nextEntry ?: break
+                        count++
+                        require(count <= 10000) { "В архиве слишком много файлов" }
+                        val name = entry.name
+                        require(!entry.isDirectory && !name.startsWith("/") && !name.contains("\\") &&
+                            name.split('/').none { it == ".." || it.isBlank() }) { "Небезопасный путь в архиве" }
+                        require(name == "BACKUP_INFO.txt" || name == "database/$DATABASE_NAME" ||
+                            name == "database/$DATABASE_NAME-wal" || name == "database/$DATABASE_NAME-shm" ||
+                            name.startsWith("$PHOTO_DIRECTORY/")) { "Неизвестный элемент архива: $name" }
+                        require(seen.add(name)) { "Повторяющийся элемент архива: $name" }
+                        if (name == "BACKUP_INFO.txt") {
+                            val bytes = ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val n = zip.read(buffer)
+                                if (n < 0) break
+                                require(bytes.size() + n <= 1024 * 1024) { "Слишком большой манифест" }
+                                bytes.write(buffer, 0, n)
+                            }
+                            manifestText = bytes.toString("UTF-8")
+                        } else {
+                            val target = when {
+                                name == "database/$DATABASE_NAME" -> File(staging, name)
+                                name.startsWith("$PHOTO_DIRECTORY/") -> File(staging, name)
+                                else -> null
+                            }
+                            if (target != null) {
+                                val root = File(staging, if (name.startsWith("$PHOTO_DIRECTORY/")) PHOTO_DIRECTORY else "database").canonicalPath + File.separator
+                                require(target.canonicalPath.startsWith(root)) { "Недопустимый путь файла" }
+                                target.parentFile?.mkdirs()
+                            }
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            val output = target?.outputStream()?.buffered()
+                            val buffer = ByteArray(16384)
+                            try {
+                                while (true) {
+                                    val n = zip.read(buffer)
+                                    if (n < 0) break
+                                    totalBytes += n
+                                    require(totalBytes <= 512L * 1024L * 1024L) { "Архив превышает 512 МБ" }
+                                    digest.update(buffer, 0, n)
+                                    output?.write(buffer, 0, n)
+                                }
+                            } finally {
+                                output?.close()
+                            }
+                            hashes[name] = digest.digest().toHexString()
+                        }
+                        zip.closeEntry()
+                    }
+                }
+            }
+            val manifest = requireNotNull(manifestText) { "Нет манифеста резервной копии" }
+            val fields = manifest.lineSequence().mapNotNull { line ->
+                val at = line.indexOf('=')
+                if (at <= 0) null else line.substring(0, at) to line.substring(at + 1)
+            }.toMap()
+            require(fields["formatVersion"] == "2" && fields["database"] == DATABASE_NAME) {
+                "Неподдерживаемый формат резервной копии"
+            }
+            require(seen.contains("database/$DATABASE_NAME")) { "В архиве отсутствует база данных" }
+            require(fields["fileCount"]?.toIntOrNull() == hashes.size) { "Количество файлов не совпадает с манифестом" }
+            hashes.forEach { (path, hash) ->
+                require(fields["sha256.$path"] == hash) { "Контрольная сумма не совпадает: $path" }
+            }
+
+            val dbFile = File(staging, "database/$DATABASE_NAME")
+            require(dbFile.isFile && dbFile.length() > 0L) { "Файл базы данных пуст" }
+            val sqlite = SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READWRITE)
+            try {
+                sqlite.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    require(cursor.moveToFirst() && cursor.getString(0) == "ok") { "База данных повреждена" }
+                }
+                sqlite.rawQuery("PRAGMA user_version", null).use { cursor ->
+                    require(cursor.moveToFirst() && cursor.getInt(0) == 4) {
+                        "Поддерживается восстановление только базы данных схемы v4"
+                    }
+                }
+                sqlite.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
+                    require(!cursor.moveToFirst()) { "В базе нарушены связи между записями" }
+                }
+                val photos = File(staging, PHOTO_DIRECTORY)
+                val newRoot = File(context.filesDir, PHOTO_DIRECTORY).absolutePath
+                sqlite.rawQuery("SELECT id, photoUri FROM devices WHERE photoUri != ''", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val old = cursor.getString(1)
+                        if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
+                            val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
+                            require(File(photos, relative).isFile) { "Не найдена фотография: $relative" }
+                            sqlite.execSQL("UPDATE devices SET photoUri = ? WHERE id = ?",
+                                arrayOf("$newRoot/$relative", cursor.getLong(0)))
+                        }
+                    }
+                }
+                sqlite.rawQuery("SELECT id, fileUri FROM attachments WHERE fileUri != ''", null).use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val old = cursor.getString(1)
+                        if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
+                            val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
+                            require(File(photos, relative).isFile) { "Не найдено вложение: $relative" }
+                            sqlite.execSQL("UPDATE attachments SET fileUri = ? WHERE id = ?",
+                                arrayOf("$newRoot/$relative", cursor.getLong(0)))
+                        }
+                    }
+                }
+            } finally {
+                sqlite.close()
+            }
+            pending.deleteRecursively()
+            require(staging.renameTo(pending)) { "Не удалось подготовить восстановление" }
+            File(pending, "RESTORE_PENDING").writeText("DeviceKeeper restore v1")
+            hashes.size
+        }.onFailure {
+            File(context.filesDir, "restore_importing").deleteRecursively()
+        }
+    }
+
+    fun applyPendingRestore(context: Context): Result<Boolean> = runCatching {
+        val pending = File(context.filesDir, "restore_pending")
+        if (!File(pending, "RESTORE_PENDING").isFile) return@runCatching false
+        val database = context.getDatabasePath(DATABASE_NAME)
+        val photos = File(context.filesDir, PHOTO_DIRECTORY)
+        val rollback = File(context.filesDir, "restore_rollback")
+        rollback.deleteRecursively()
+        rollback.mkdirs()
+        val oldDb = File(rollback, DATABASE_NAME)
+        val oldPhotos = File(rollback, PHOTO_DIRECTORY)
+        var movedDb = false
+        var movedPhotos = false
+        var installedDb = false
+        var installedPhotos = false
+        try {
+            database.parentFile?.mkdirs()
+            if (database.exists()) {
+                require(database.renameTo(oldDb)) { "Не удалось сохранить текущую базу для отката" }
+                movedDb = true
+            }
+            if (photos.exists()) {
+                require(photos.renameTo(oldPhotos)) { "Не удалось сохранить вложения для отката" }
+                movedPhotos = true
+            }
+            require(File(pending, "database/$DATABASE_NAME").renameTo(database)) { "Не удалось установить базу" }
+            installedDb = true
+            val stagedPhotos = File(pending, PHOTO_DIRECTORY)
+            if (stagedPhotos.exists()) {
+                require(stagedPhotos.renameTo(photos)) { "Не удалось установить вложения" }
+                installedPhotos = true
+            } else photos.mkdirs()
+            rollback.deleteRecursively()
+            pending.deleteRecursively()
+            true
+        } catch (error: Throwable) {
+            if (installedDb) database.delete()
+            if (installedPhotos || (movedPhotos && photos.exists())) photos.deleteRecursively()
+            if (movedDb) oldDb.renameTo(database)
+            if (movedPhotos) oldPhotos.renameTo(photos)
+            throw error
         }
     }
 
