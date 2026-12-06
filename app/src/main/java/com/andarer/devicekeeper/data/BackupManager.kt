@@ -452,24 +452,35 @@ object BackupManager {
             require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
             true
         } catch (error: Throwable) {
-            if (installedDb) database.delete()
-            if (installedPhotos || (movedPhotos && photos.exists())) photos.deleteRecursively()
-            var rollbackComplete = true
-            if (movedDb) rollbackComplete = oldDb.renameTo(database) && rollbackComplete
-            if (movedWal) rollbackComplete = oldWal.renameTo(File(database.absolutePath + "-wal")) && rollbackComplete
-            if (movedShm) rollbackComplete = oldShm.renameTo(File(database.absolutePath + "-shm")) && rollbackComplete
-            if (movedPhotos) rollbackComplete = oldPhotos.renameTo(photos) && rollbackComplete
-            if (rollbackComplete) {
-                rollback.deleteRecursively()
-                pending.deleteRecursively()
+            // The durable commit marker is the point of no return. If cleanup fails after
+            // it was written, keep the marker and finish cleanup on the next app launch;
+            // never attempt to roll back a restore whose old files may already be deleted.
+            val committedMarker = File(context.filesDir, "RESTORE_COMMITTED")
+            if (committedMarker.isFile && runCatching {
+                    committedMarker.readText() == "DeviceKeeper restore committed"
+                }.getOrDefault(false)
+            ) {
+                true
             } else {
-                File(pending, "RESTORE_PENDING").renameTo(File(pending, "RESTORE_FAILED"))
+                if (installedDb) database.delete()
+                if (installedPhotos || (movedPhotos && photos.exists())) photos.deleteRecursively()
+                var rollbackComplete = true
+                if (movedDb) rollbackComplete = oldDb.renameTo(database) && rollbackComplete
+                if (movedWal) rollbackComplete = oldWal.renameTo(File(database.absolutePath + "-wal")) && rollbackComplete
+                if (movedShm) rollbackComplete = oldShm.renameTo(File(database.absolutePath + "-shm")) && rollbackComplete
+                if (movedPhotos) rollbackComplete = oldPhotos.renameTo(photos) && rollbackComplete
+                if (rollbackComplete) {
+                    rollback.deleteRecursively()
+                    pending.deleteRecursively()
+                } else {
+                    File(pending, "RESTORE_PENDING").renameTo(File(pending, "RESTORE_FAILED"))
+                }
+                throw IllegalStateException(
+                    if (rollbackComplete) "Восстановление отменено. Исходные данные возвращены."
+                    else "Ошибка отката. Резервные копии исходных файлов сохранены во внутреннем хранилище приложения.",
+                    error
+                )
             }
-            throw IllegalStateException(
-                if (rollbackComplete) "Восстановление отменено. Исходные данные возвращены."
-                else "Ошибка отката. Резервные копии исходных файлов сохранены во внутреннем хранилище приложения.",
-                error
-            )
         }
     }
 
