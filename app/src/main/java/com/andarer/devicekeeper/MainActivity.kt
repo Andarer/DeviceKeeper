@@ -17,10 +17,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -71,7 +70,7 @@ private data class AppDestination(
 
 private val destinations = listOf(
     AppDestination("Главная", Icons.Filled.Home),
-    AppDestination("Устройства", Icons.Filled.Devices),
+    AppDestination("Устройства", Icons.Filled.PhoneAndroid),
     AppDestination("Ремонты", Icons.Filled.Build),
     AppDestination("Корзина", Icons.Filled.ShoppingCart),
     AppDestination("О приложении", Icons.Filled.Info)
@@ -170,7 +169,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
             SummaryCard("Ремонты", "0", Icons.Filled.Build, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SummaryCard("Запчасти", "0", Icons.Filled.Inventory2, Modifier.weight(1f))
+            SummaryCard("Запчасти", "0", Icons.Filled.Build, Modifier.weight(1f))
             SummaryCard("В корзине", "0", Icons.Filled.ShoppingCart, Modifier.weight(1f))
         }
         Card(
