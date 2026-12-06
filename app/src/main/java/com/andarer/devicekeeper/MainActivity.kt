@@ -72,6 +72,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import com.andarer.devicekeeper.data.PhotoStorage
+import com.andarer.devicekeeper.data.local.AttachmentEntity
 import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.data.local.IssueEntity
 import com.andarer.devicekeeper.data.local.RepairEntity
@@ -447,10 +448,20 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
     val allDevices by vm.allDevices.collectAsState()
     val issues by vm.issues.collectAsState()
     val repairs by vm.repairs.collectAsState()
+    val attachments by vm.attachments.collectAsState()
+    val context = LocalContext.current
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            val owner = pendingAttachmentOwner
+            if (owner != null) vm.addAttachment(context, uri, owner.first, owner.second)
+        }
+        pendingAttachmentOwner = null
+    }
     var showIssueEditor by remember { mutableStateOf(false) }
     var showRepairEditor by remember { mutableStateOf(false) }
     var editingIssue by remember { mutableStateOf<IssueEntity?>(null) }
     var issueFilter by remember { mutableStateOf("Все") }
+    var pendingAttachmentOwner by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val deviceNames = allDevices.associate { it.id to it.name }
     val filteredIssues = issues.filter { issueFilter == "Все" || it.status == issueFilter }
 
@@ -494,7 +505,10 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
                         issue = issue,
                         deviceName = deviceNames[issue.deviceId] ?: "Устройство #${issue.deviceId}",
                         onEdit = { editingIssue = issue; showIssueEditor = true },
-                        onStatus = { vm.setIssueStatus(issue.id, it) }
+                        onStatus = { vm.setIssueStatus(issue.id, it) },
+                        attachments = attachments.filter { it.ownerType == "issue" && it.ownerId == issue.id },
+                        onAddAttachments = { pendingAttachmentOwner = "issue" to issue.id; attachmentPicker.launch(arrayOf("*/*")) },
+                        onDeleteAttachment = vm::deleteAttachment
                     )
                 }
             }
@@ -514,7 +528,10 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
                 items(repairs, key = { "repair-${it.id}" }) { repair ->
                     RepairCard(
                         repair = repair,
-                        deviceName = deviceNames[repair.deviceId] ?: "Устройство #${repair.deviceId}"
+                        deviceName = deviceNames[repair.deviceId] ?: "Устройство #${repair.deviceId}",
+                        attachments = attachments.filter { it.ownerType == "repair" && it.ownerId == repair.id },
+                        onAddAttachments = { pendingAttachmentOwner = "repair" to repair.id; attachmentPicker.launch(arrayOf("*/*")) },
+                        onDeleteAttachment = vm::deleteAttachment
                     )
                 }
             }
@@ -545,7 +562,10 @@ private fun IssueCard(
     issue: IssueEntity,
     deviceName: String,
     onEdit: () -> Unit,
-    onStatus: (String) -> Unit
+    onStatus: (String) -> Unit,
+    attachments: List<AttachmentEntity>,
+    onAddAttachments: () -> Unit,
+    onDeleteAttachment: (Long) -> Unit
 ) {
     Card(shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -561,6 +581,7 @@ private fun IssueCard(
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             if (issue.description.isNotBlank()) Text(issue.description)
             if (issue.diagnosis.isNotBlank()) Text("Диагностика: ${issue.diagnosis}")
+            AttachmentList(attachments, onAddAttachments, onDeleteAttachment)
             if (issue.status != "Решена" && issue.status != "Закрыта") {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = { onStatus("В работе") }) { Text("В работу") }
@@ -572,7 +593,13 @@ private fun IssueCard(
 }
 
 @Composable
-private fun RepairCard(repair: RepairEntity, deviceName: String) {
+private fun RepairCard(
+    repair: RepairEntity,
+    deviceName: String,
+    attachments: List<AttachmentEntity>,
+    onAddAttachments: () -> Unit,
+    onDeleteAttachment: (Long) -> Unit
+) {
     val total = repair.laborCostMinor + repair.partsCostMinor
     Card(shape = RoundedCornerShape(14.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -586,6 +613,45 @@ private fun RepairCard(repair: RepairEntity, deviceName: String) {
                 style = MaterialTheme.typography.bodySmall)
             Text("Итого: ${formatMoney(total)} ${repair.currencyCode}",
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            AttachmentList(attachments, onAddAttachments, onDeleteAttachment)
+        }
+    }
+}
+
+@Composable
+private fun AttachmentList(
+    attachments: List<AttachmentEntity>,
+    onAdd: () -> Unit,
+    onDelete: (Long) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Вложения: ${attachments.size}", modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelLarge)
+            TextButton(onClick = onAdd) { Text("Добавить файл") }
+        }
+        attachments.forEach { attachment ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (attachment.mimeType.startsWith("image/")) {
+                    AsyncImage(
+                        model = PhotoStorage.resolve(attachment.fileUri),
+                        contentDescription = attachment.fileName,
+                        modifier = Modifier.size(64.dp)
+                    )
+                } else {
+                    Icon(Icons.Filled.Info, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(40.dp))
+                }
+                Text(
+                    attachment.fileName.ifBlank { "Вложение" },
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2
+                )
+                IconButton(onClick = { onDelete(attachment.id) }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Удалить вложение")
+                }
+            }
         }
     }
 }
