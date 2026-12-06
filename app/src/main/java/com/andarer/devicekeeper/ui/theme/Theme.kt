@@ -1,6 +1,6 @@
 /**
  * DeviceKeeper visual theme.
- * Author: Andarer (Артур Гиренко)
+ * Author: Andarer
  * Copyright (c) 2026 Andarer.
  */
 package com.andarer.devicekeeper.ui.theme
