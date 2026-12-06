@@ -1,6 +1,6 @@
 # План разработки DeviceKeeper
 
-**Автор:** Andarer (Артур Гиренко) · © 2026
+**Автор:** Andarer · © 2026
 
 ## v0.1 — Основа приложения
 - [x] Создать Android-проект на Kotlin и Jetpack Compose.
