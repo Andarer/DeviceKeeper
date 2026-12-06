@@ -43,7 +43,7 @@ class RestorePathValidationTest {
     @Test
     fun parsesBackupManifestFieldsAndPaths() {
         val fields = parseBackupManifest(
-            "DeviceKeeper backup\\nformatVersion=2\\ndatabase=devicekeeper.db\\nfileCount=1\\nsha256.database/devicekeeper.db=abc123"
+            "DeviceKeeper backup\nformatVersion=2\ndatabase=devicekeeper.db\nfileCount=1\nsha256.database/devicekeeper.db=abc123"
         )
         assertEquals("2", fields["formatVersion"])
         assertEquals("devicekeeper.db", fields["database"])
@@ -52,13 +52,13 @@ class RestorePathValidationTest {
 
     @Test
     fun rejectsDuplicateManifestFields() {
-        assertManifestRejected("DeviceKeeper backup\\nformatVersion=2\\nformatVersion=2")
+        assertManifestRejected("DeviceKeeper backup\nformatVersion=2\nformatVersion=2")
     }
 
     @Test
     fun rejectsMalformedManifestLines() {
-        assertManifestRejected("DeviceKeeper backup\\nnot-a-field")
-        assertManifestRejected("Wrong header\\nformatVersion=2")
+        assertManifestRejected("DeviceKeeper backup\nnot-a-field")
+        assertManifestRejected("Wrong header\nformatVersion=2")
     }
 
     private fun assertManifestRejected(manifest: String) {
