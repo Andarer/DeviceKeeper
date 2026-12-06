@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -84,44 +85,53 @@ object BackupManager {
             val databaseFile = context.getDatabasePath(DATABASE_NAME)
             require(databaseFile.isFile) { "База данных ещё не создана" }
 
-            // Flush committed WAL pages and verify the database before creating the archive.
-            val sqlite = SQLiteDatabase.openDatabase(
-                databaseFile.absolutePath,
-                null,
-                SQLiteDatabase.OPEN_READWRITE
-            )
+            // Copy DB and media into an immutable snapshot while writes are paused.
+            // ZIP compression and SAF output happen only after releasing the coordinator.
+            val snapshot = File(context.cacheDir, "backup_snapshot").apply {
+                deleteRecursively()
+                mkdirs()
+            }
             try {
-                sqlite.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
-                    if (cursor.moveToFirst() && cursor.getInt(0) != 0) {
-                        throw IllegalStateException("Не удалось завершить запись базы данных")
+                val filesToArchive = mutableListOf<Pair<String, File>>()
+                BackupCoordinator.mutex.withLock {
+                    val sqlite = SQLiteDatabase.openDatabase(
+                        databaseFile.absolutePath,
+                        null,
+                        SQLiteDatabase.OPEN_READWRITE
+                    )
+                    try {
+                        sqlite.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
+                            if (cursor.moveToFirst() && cursor.getInt(0) != 0) {
+                                throw IllegalStateException("Не удалось завершить запись базы данных")
+                            }
+                        }
+                        sqlite.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                            if (!cursor.moveToFirst() || cursor.getString(0) != "ok") {
+                                throw IllegalStateException("Проверка целостности базы данных не пройдена")
+                            }
+                        }
+                    } finally {
+                        sqlite.close()
+                    }
+
+                    val snapshotDb = File(snapshot, "database/$DATABASE_NAME")
+                    snapshotDb.parentFile?.mkdirs()
+                    databaseFile.copyTo(snapshotDb, overwrite = true)
+                    filesToArchive += "database/$DATABASE_NAME" to snapshotDb
+
+                    // FULL checkpoint folds committed WAL pages into the main database.
+                    // Sidecars are intentionally excluded: live SQLite may recreate them after unlock.
+                    val photoDirectory = File(context.filesDir, PHOTO_DIRECTORY)
+                    val photoFiles = photoDirectory.takeIf { it.isDirectory }
+                        ?.walkTopDown()?.filter { it.isFile }?.toList().orEmpty()
+                    photoFiles.forEach { source ->
+                        val relative = source.relativeTo(photoDirectory)
+                        val target = File(snapshot, "$PHOTO_DIRECTORY/${relative.path}")
+                        target.parentFile?.mkdirs()
+                        source.copyTo(target, overwrite = true)
+                        filesToArchive += "$PHOTO_DIRECTORY/${relative.invariantSeparatorsPath}" to target
                     }
                 }
-                sqlite.rawQuery("PRAGMA integrity_check", null).use { cursor ->
-                    if (!cursor.moveToFirst() || cursor.getString(0) != "ok") {
-                        throw IllegalStateException("Проверка целостности базы данных не пройдена")
-                    }
-                }
-            } finally {
-                sqlite.close()
-            }
-
-            val photoDirectory = File(context.filesDir, PHOTO_DIRECTORY)
-            val photoFiles = photoDirectory.takeIf { it.isDirectory }
-                ?.walkTopDown()?.filter { it.isFile }?.toList().orEmpty()
-            val filesToArchive = mutableListOf<Pair<String, File>>()
-            filesToArchive += "database/$DATABASE_NAME" to databaseFile
-
-            // Include SQLite sidecars if they still exist after checkpointing.
-            listOf("-wal", "-shm").forEach { suffix ->
-                val sidecar = File(databaseFile.absolutePath + suffix)
-                if (sidecar.isFile && sidecar.length() > 0L) {
-                    filesToArchive += "database/$DATABASE_NAME$suffix" to sidecar
-                }
-            }
-            photoFiles.forEach { file ->
-                val relative = file.relativeTo(photoDirectory).invariantSeparatorsPath
-                filesToArchive += "$PHOTO_DIRECTORY/$relative" to file
-            }
 
             val output = requireNotNull(context.contentResolver.openOutputStream(destination, "wt")) {
                 "Не удалось создать файл резервной копии"
@@ -153,6 +163,9 @@ object BackupManager {
                 zip.closeEntry()
             }
             filesToArchive.size
+            } finally {
+                snapshot.deleteRecursively()
+            }
         }
     }
 

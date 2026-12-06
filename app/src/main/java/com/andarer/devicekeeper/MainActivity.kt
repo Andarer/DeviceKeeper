@@ -399,7 +399,7 @@ private fun DeviceEditorDialog(
         if (uri != null) scope.launch {
             try {
                 val imported = PhotoStorage.import(context, uri)
-                stagedPhotoUri?.let(PhotoStorage::delete)
+                stagedPhotoUri?.let { staged -> scope.launch { PhotoStorage.delete(staged) } }
                 stagedPhotoUri = imported
                 photoUri = imported
                 photoError = null
@@ -410,7 +410,7 @@ private fun DeviceEditorDialog(
     }
     AlertDialog(
         onDismissRequest = {
-            stagedPhotoUri?.let { staged -> if (staged != initial?.photoUri) PhotoStorage.delete(staged) }
+            stagedPhotoUri?.let { staged -> if (staged != initial?.photoUri) scope.launch { PhotoStorage.delete(staged) } }
             onDismiss()
         },
         title = { Text(if (initial == null) "Новое устройство" else "Изменить устройство") },
@@ -452,7 +452,7 @@ private fun DeviceEditorDialog(
             }, enabled = name.isNotBlank()) { Text("Сохранить") }
         },
         dismissButton = { TextButton(onClick = {
-            stagedPhotoUri?.let { staged -> if (staged != initial?.photoUri) PhotoStorage.delete(staged) }
+            stagedPhotoUri?.let { staged -> if (staged != initial?.photoUri) scope.launch { PhotoStorage.delete(staged) } }
             onDismiss()
         }) { Text("Отмена") } }
     )
