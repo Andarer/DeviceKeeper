@@ -1,6 +1,7 @@
 package com.andarer.devicekeeper.data
 
 import com.andarer.devicekeeper.data.local.DeviceDao
+import com.andarer.devicekeeper.data.local.AttachmentEntity
 import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.data.local.IssueEntity
 import com.andarer.devicekeeper.data.local.RepairEntity
@@ -18,6 +19,10 @@ class DeviceRepository(private val dao: DeviceDao) {
     fun observeRepairs(): Flow<List<RepairEntity>> = dao.observeRepairs()
     fun observeRepairsForDevice(deviceId: Long): Flow<List<RepairEntity>> = dao.observeRepairsForDevice(deviceId)
     fun observeRepairCount(): Flow<Int> = dao.observeRepairCount()
+    fun observeAllAttachments(): Flow<List<AttachmentEntity>> = dao.observeAllAttachments()
+    suspend fun saveAttachment(attachment: AttachmentEntity): Long = dao.insertAttachment(attachment)
+    suspend fun getAttachment(id: Long): AttachmentEntity? = dao.getAttachment(id)
+    suspend fun deleteAttachment(id: Long) = dao.deleteAttachment(id)
 
     suspend fun save(device: DeviceEntity) {
         val now = System.currentTimeMillis()
