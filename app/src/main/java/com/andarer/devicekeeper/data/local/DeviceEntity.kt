@@ -12,6 +12,9 @@ data class DeviceEntity(
     val model: String = "",
     val serialNumber: String = "",
     val notes: String = "",
+    val status: String = "Активно",
+    val photoUri: String = "",
+    val isArchived: Boolean = false,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
