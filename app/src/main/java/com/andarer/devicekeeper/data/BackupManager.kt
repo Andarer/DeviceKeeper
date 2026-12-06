@@ -456,10 +456,10 @@ object BackupManager {
             // it was written, keep the marker and finish cleanup on the next app launch;
             // never attempt to roll back a restore whose old files may already be deleted.
             val committedMarker = File(context.filesDir, "RESTORE_COMMITTED")
-            if (committedMarker.isFile && runCatching {
+            if (committedMarker.exists()) {
+                require(committedMarker.isFile &&
                     committedMarker.readText() == "DeviceKeeper restore committed"
-                }.getOrDefault(false)
-            ) {
+                ) { "Маркер завершённого восстановления повреждён. Исходные файлы сохранены." }
                 true
             } else {
                 if (installedDb) database.delete()
