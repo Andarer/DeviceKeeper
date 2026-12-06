@@ -159,7 +159,7 @@ object BackupManager {
     suspend fun stageRestore(context: Context, source: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val staging = File(context.filesDir, "restore_importing")
-            val pending = File(context.filesDir, "restore_pending")
+            val staged = File(context.filesDir, "restore_staged")
             staging.deleteRecursively()
             staging.mkdirs()
             val seen = linkedSetOf<String>()
@@ -286,13 +286,38 @@ object BackupManager {
             } finally {
                 sqlite.close()
             }
-            pending.deleteRecursively()
-            require(staging.renameTo(pending)) { "Не удалось подготовить восстановление" }
-            File(pending, "RESTORE_PENDING").writeText("DeviceKeeper restore v1")
+            staged.deleteRecursively()
+            require(staging.renameTo(staged)) { "Не удалось подготовить восстановление" }
             hashes.size
         }.onFailure {
             File(context.filesDir, "restore_importing").deleteRecursively()
         }
+    }
+
+    /**
+     * Queues a previously validated archive only after the user explicitly confirms restore.
+     * Merely selecting or inspecting an archive must never replace live application data.
+     */
+    fun commitStagedRestore(context: Context): Result<Boolean> = runCatching {
+        val staged = File(context.filesDir, "restore_staged")
+        val pending = File(context.filesDir, "restore_pending")
+        require(File(staged, "database/$DATABASE_NAME").isFile) {
+            "Нет проверенной резервной копии для восстановления"
+        }
+        require(!File(pending, "RESTORE_PENDING").isFile) {
+            "Восстановление уже ожидает запуска приложения"
+        }
+        if (pending.exists()) {
+            require(pending.deleteRecursively()) { "Не удалось очистить предыдущую подготовку" }
+        }
+        require(staged.renameTo(pending)) { "Не удалось поставить восстановление в очередь" }
+        try {
+            File(pending, "RESTORE_PENDING").writeText("DeviceKeeper restore v1")
+        } catch (error: Throwable) {
+            pending.renameTo(staged)
+            throw error
+        }
+        true
     }
 
     fun applyPendingRestore(context: Context): Result<Boolean> = runCatching {
