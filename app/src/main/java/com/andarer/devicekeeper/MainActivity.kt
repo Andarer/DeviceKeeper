@@ -36,7 +36,7 @@ import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
 
 /**
  * DeviceKeeper — personal device, repair and parts manager.
- * Author: Andarer (Артур Гиренко)
+ * Author: Andarer
  * Copyright (c) 2026 Andarer.
  */
 class MainActivity : ComponentActivity() {
@@ -174,7 +174,7 @@ private fun AboutScreen() {
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Andarer", style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold)
-        Text("Артур Гиренко")
+        Text("Andarer")
         Text("Copyright © 2026 Andarer")
         Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
             style = MaterialTheme.typography.bodySmall)
