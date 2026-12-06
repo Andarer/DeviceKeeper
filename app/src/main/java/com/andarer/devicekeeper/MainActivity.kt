@@ -41,6 +41,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -185,6 +186,8 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<DeviceEntity?>(null) }
+    var pendingArchive by remember { mutableStateOf<DeviceEntity?>(null) }
+    var showArchived by remember { mutableStateOf(false) }
 
     Scaffold(
         modifier = modifier,
@@ -203,8 +206,16 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                 label = { Text("Поиск устройств") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
             )
-            Spacer(Modifier.height(12.dp))
-            Text("Всего устройств: ${devices.size}", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (showArchived) "Архив: ${devices.size}" else "Устройств: ${devices.size}",
+                    modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Text("Архив", style = MaterialTheme.typography.labelMedium)
+                Switch(checked = showArchived, onCheckedChange = {
+                    showArchived = it
+                    vm.showArchived(it)
+                })
+            }
+            Spacer(Modifier.height(8.dp))
             Spacer(Modifier.height(8.dp))
             if (devices.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
@@ -223,11 +234,26 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                     items(devices, key = { it.id }) { device ->
                         DeviceCard(device,
                             onEdit = { editing = device; showEditor = true },
-                            onDelete = { vm.delete(device) })
+                            onArchive = { pendingArchive = device },
+                            onRestore = { vm.restore(device) })
                     }
                 }
             }
         }
+    }
+    if (pendingArchive != null) {
+        AlertDialog(
+            onDismissRequest = { pendingArchive = null },
+            title = { Text("Переместить в архив?") },
+            text = { Text("Устройство «${pendingArchive?.name}» будет скрыто из основного списка. Его можно будет восстановить из архива.") },
+            confirmButton = {
+                Button(onClick = {
+                    pendingArchive?.let(vm::archive)
+                    pendingArchive = null
+                }) { Text("В архив") }
+            },
+            dismissButton = { TextButton(onClick = { pendingArchive = null }) { Text("Отмена") } }
+        )
     }
     if (showEditor) {
         DeviceEditorDialog(
@@ -239,7 +265,7 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onArchive: () -> Unit, onRestore: () -> Unit) {
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -249,9 +275,13 @@ private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onDelete: () ->
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Изменить") }
-                IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Удалить") }
+                if (device.isArchived) {
+                    TextButton(onClick = onRestore) { Text("Восстановить") }
+                } else {
+                    IconButton(onClick = onArchive) { Icon(Icons.Filled.Delete, contentDescription = "В архив") }
+                }
             }
-            Text(device.category, style = MaterialTheme.typography.labelMedium,
+            Text("${device.category} · ${device.status}", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
             if (device.serialNumber.isNotBlank()) Text("Серийный номер: ${device.serialNumber}",
                 style = MaterialTheme.typography.bodySmall)
@@ -272,6 +302,7 @@ private fun DeviceEditorDialog(
     var model by remember(initial) { mutableStateOf(initial?.model.orEmpty()) }
     var serial by remember(initial) { mutableStateOf(initial?.serialNumber.orEmpty()) }
     var notes by remember(initial) { mutableStateOf(initial?.notes.orEmpty()) }
+    var status by remember(initial) { mutableStateOf(initial?.status ?: "Активно") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Новое устройство" else "Изменить устройство") },
@@ -282,6 +313,7 @@ private fun DeviceEditorDialog(
                 OutlinedTextField(manufacturer, { manufacturer = it }, label = { Text("Производитель") }, singleLine = true)
                 OutlinedTextField(model, { model = it }, label = { Text("Модель") }, singleLine = true)
                 OutlinedTextField(serial, { serial = it }, label = { Text("Серийный номер") }, singleLine = true)
+                OutlinedTextField(status, { status = it }, label = { Text("Состояние") }, singleLine = true)
                 OutlinedTextField(notes, { notes = it }, label = { Text("Заметки") }, minLines = 2)
             }
         },
@@ -295,6 +327,9 @@ private fun DeviceEditorDialog(
                     model = model.trim(),
                     serialNumber = serial.trim(),
                     notes = notes.trim(),
+                    status = status.trim().ifBlank { "Активно" },
+                    photoUri = initial?.photoUri.orEmpty(),
+                    isArchived = initial?.isArchived ?: false,
                     createdAt = initial?.createdAt ?: System.currentTimeMillis()
                 ))
             }, enabled = name.isNotBlank()) { Text("Сохранить") }
