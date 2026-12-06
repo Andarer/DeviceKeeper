@@ -243,13 +243,27 @@ object BackupManager {
         rollback.deleteRecursively()
         rollback.mkdirs()
         val oldDb = File(rollback, DATABASE_NAME)
+        val oldWal = File(rollback, "$DATABASE_NAME-wal")
+        val oldShm = File(rollback, "$DATABASE_NAME-shm")
         val oldPhotos = File(rollback, PHOTO_DIRECTORY)
+        var movedWal = false
+        var movedShm = false
         var movedDb = false
         var movedPhotos = false
         var installedDb = false
         var installedPhotos = false
         try {
             database.parentFile?.mkdirs()
+            val liveWal = File(database.absolutePath + "-wal")
+            val liveShm = File(database.absolutePath + "-shm")
+            if (liveWal.exists()) {
+                require(liveWal.renameTo(oldWal)) { "Не удалось сохранить журнал SQLite для отката" }
+                movedWal = true
+            }
+            if (liveShm.exists()) {
+                require(liveShm.renameTo(oldShm)) { "Не удалось сохранить служебный файл SQLite для отката" }
+                movedShm = true
+            }
             if (database.exists()) {
                 require(database.renameTo(oldDb)) { "Не удалось сохранить текущую базу для отката" }
                 movedDb = true
@@ -272,6 +286,8 @@ object BackupManager {
             if (installedDb) database.delete()
             if (installedPhotos || (movedPhotos && photos.exists())) photos.deleteRecursively()
             if (movedDb) oldDb.renameTo(database)
+            if (movedWal) oldWal.renameTo(File(database.absolutePath + "-wal"))
+            if (movedShm) oldShm.renameTo(File(database.absolutePath + "-shm"))
             if (movedPhotos) oldPhotos.renameTo(photos)
             throw error
         }
