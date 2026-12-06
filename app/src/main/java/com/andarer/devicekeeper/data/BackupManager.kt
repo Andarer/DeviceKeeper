@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 import java.util.zip.ZipInputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -320,7 +321,61 @@ object BackupManager {
         true
     }
 
+    private fun writeSyncedFile(file: File, content: String) {
+        val temporary = File(file.parentFile, file.name + ".tmp")
+        FileOutputStream(temporary).use { stream ->
+            stream.write(content.toByteArray(Charsets.UTF_8))
+            stream.fd.sync()
+        }
+        require(temporary.renameTo(file)) { "Не удалось сохранить журнал восстановления" }
+    }
+
+    private fun recoverInterruptedRestore(context: Context): Boolean {
+        val rollback = File(context.filesDir, "restore_rollback")
+        if (!rollback.exists()) return false
+        val journal = File(rollback, "RESTORE_JOURNAL")
+        if (!journal.isFile) {
+            require(rollback.list()?.isEmpty() == true) { "Найдены резервные файлы без журнала. Они сохранены для ручной проверки." }
+            require(rollback.delete()) { "Не удалось удалить пустой каталог отката" }
+            return false
+        }
+        val state = journal.readLines().mapNotNull { line ->
+            val separator = line.indexOf('=')
+            if (separator <= 0) null else line.substring(0, separator) to line.substring(separator + 1)
+        }.toMap()
+        require(state["version"] == "1") { "Неизвестная версия журнала восстановления" }
+        val pending = File(context.filesDir, "restore_pending")
+        if (File(rollback, "RESTORE_COMMITTED").isFile) {
+            require(rollback.deleteRecursively()) { "Не удалось очистить завершённое восстановление" }
+            pending.deleteRecursively()
+            return true
+        }
+        val database = context.getDatabasePath(DATABASE_NAME)
+        val photos = File(context.filesDir, PHOTO_DIRECTORY)
+        fun restoreFile(backup: File, live: File, existed: Boolean, label: String) {
+            if (existed) {
+                if (backup.exists()) {
+                    if (live.exists()) require(live.delete()) { "Не удалось удалить частичный файл " + label }
+                    require(backup.renameTo(live)) { "Не удалось вернуть исходный файл " + label }
+                } else require(live.exists()) { "Не найдена исходная копия " + label }
+            } else if (live.exists()) require(live.delete()) { "Не удалось удалить новый файл " + label }
+        }
+        restoreFile(File(rollback, DATABASE_NAME), database, state["database"] == "true", "базы")
+        restoreFile(File(rollback, DATABASE_NAME + "-wal"), File(database.absolutePath + "-wal"), state["wal"] == "true", "WAL")
+        restoreFile(File(rollback, DATABASE_NAME + "-shm"), File(database.absolutePath + "-shm"), state["shm"] == "true", "SHM")
+        val oldPhotos = File(rollback, PHOTO_DIRECTORY)
+        if (state["photos"] == "true") {
+            if (oldPhotos.exists()) {
+                if (photos.exists()) require(photos.deleteRecursively()) { "Не удалось удалить новые вложения" }
+                require(oldPhotos.renameTo(photos)) { "Не удалось вернуть исходные вложения" }
+            } else require(photos.exists()) { "Не найдены исходные вложения" }
+        } else if (photos.exists()) require(photos.deleteRecursively()) { "Не удалось удалить новые вложения" }
+        require(rollback.deleteRecursively()) { "Не удалось завершить аварийный откат" }
+        pending.deleteRecursively()
+        return true
+    }
     fun applyPendingRestore(context: Context): Result<Boolean> = runCatching {
+        recoverInterruptedRestore(context)
         val pending = File(context.filesDir, "restore_pending")
         if (!File(pending, "RESTORE_PENDING").isFile) return@runCatching false
         val database = context.getDatabasePath(DATABASE_NAME)
@@ -331,9 +386,16 @@ object BackupManager {
         }
         rollback.mkdirs()
         val oldDb = File(rollback, DATABASE_NAME)
-        val oldWal = File(rollback, "$DATABASE_NAME-wal")
-        val oldShm = File(rollback, "$DATABASE_NAME-shm")
+        val oldWal = File(rollback, DATABASE_NAME + "-wal")
+        val oldShm = File(rollback, DATABASE_NAME + "-shm")
         val oldPhotos = File(rollback, PHOTO_DIRECTORY)
+        writeSyncedFile(File(rollback, "RESTORE_JOURNAL"), listOf(
+            "version=1",
+            "database=" + database.exists(),
+            "wal=" + File(database.absolutePath + "-wal").exists(),
+            "shm=" + File(database.absolutePath + "-shm").exists(),
+            "photos=" + photos.exists()
+        ).joinToString("\n", postfix = "\n"))
         var movedWal = false
         var movedShm = false
         var movedDb = false
@@ -367,6 +429,7 @@ object BackupManager {
                 require(stagedPhotos.renameTo(photos)) { "Не удалось установить вложения" }
                 installedPhotos = true
             } else photos.mkdirs()
+            writeSyncedFile(File(rollback, "RESTORE_COMMITTED"), "committed")
             rollback.deleteRecursively()
             pending.deleteRecursively()
             true
