@@ -1,3 +1,8 @@
+/**
+ * DeviceKeeper visual theme.
+ * Author: Andarer (Артур Гиренко)
+ * Copyright (c) 2026 Andarer.
+ */
 package com.andarer.devicekeeper.ui.theme
 
 import androidx.compose.material3.MaterialTheme
