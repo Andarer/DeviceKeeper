@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.andarer.devicekeeper.data.DeviceRepository
@@ -68,21 +69,22 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
     }
     fun addAttachment(context: Context, uri: Uri, ownerType: String, ownerId: Long) {
         viewModelScope.launch {
-            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }.orEmpty()
-            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            val path = PhotoStorage.import(context, uri)
+            var importedPath: String? = null
             try {
+                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
+                    }.orEmpty()
+                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                importedPath = PhotoStorage.import(context, uri)
                 repository.saveAttachment(AttachmentEntity(
-                    ownerType = ownerType,
-                    ownerId = ownerId,
-                    fileUri = path,
-                    mimeType = mime,
-                    fileName = name.ifBlank { "Вложение" }
+                    ownerType = ownerType, ownerId = ownerId, fileUri = importedPath,
+                    mimeType = mime, fileName = name.ifBlank { "Вложение" }
                 ))
             } catch (error: Exception) {
-                PhotoStorage.delete(path)
-                return@launch
+                importedPath?.let { PhotoStorage.delete(it) }
+                Toast.makeText(context, "Не удалось добавить вложение", Toast.LENGTH_LONG).show()
             }
         }
     }
