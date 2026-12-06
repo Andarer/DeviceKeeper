@@ -49,4 +49,37 @@ interface DeviceDao {
 
     @Query("DELETE FROM attachments WHERE id = :attachmentId")
     suspend fun deleteAttachment(attachmentId: Long)
+
+    @Query("SELECT * FROM issues ORDER BY updatedAt DESC")
+    fun observeIssues(): Flow<List<IssueEntity>>
+
+    @Query("SELECT * FROM issues WHERE deviceId = :deviceId ORDER BY updatedAt DESC")
+    fun observeIssuesForDevice(deviceId: Long): Flow<List<IssueEntity>>
+
+    @Insert
+    suspend fun insertIssue(issue: IssueEntity): Long
+
+    @Update
+    suspend fun updateIssue(issue: IssueEntity)
+
+    @Query("UPDATE issues SET status = :status, resolvedAt = :resolvedAt, updatedAt = :updatedAt WHERE id = :issueId")
+    suspend fun updateIssueStatus(issueId: Long, status: String, resolvedAt: Long?, updatedAt: Long)
+
+    @Query("SELECT COUNT(*) FROM issues WHERE status NOT IN ('Решена', 'Закрыта')")
+    fun observeOpenIssueCount(): Flow<Int>
+
+    @Query("SELECT * FROM repairs ORDER BY performedAt DESC")
+    fun observeRepairs(): Flow<List<RepairEntity>>
+
+    @Query("SELECT * FROM repairs WHERE deviceId = :deviceId ORDER BY performedAt DESC")
+    fun observeRepairsForDevice(deviceId: Long): Flow<List<RepairEntity>>
+
+    @Insert
+    suspend fun insertRepair(repair: RepairEntity): Long
+
+    @Update
+    suspend fun updateRepair(repair: RepairEntity)
+
+    @Query("SELECT COUNT(*) FROM repairs")
+    fun observeRepairCount(): Flow<Int>
 }
