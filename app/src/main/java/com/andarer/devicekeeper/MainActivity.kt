@@ -1,8 +1,12 @@
 package com.andarer.devicekeeper
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +34,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -56,10 +61,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage
 import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.presentation.devices.DevicesViewModel
 import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
@@ -281,6 +288,10 @@ private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onArchive: () -
                     IconButton(onClick = onArchive) { Icon(Icons.Filled.Delete, contentDescription = "В архив") }
                 }
             }
+            if (device.photoUri.isNotBlank()) {
+                AsyncImage(model = Uri.parse(device.photoUri), contentDescription = "Фото ${device.name}",
+                    modifier = Modifier.fillMaxWidth().height(170.dp))
+            }
             Text("${device.category} · ${device.status}", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary)
             if (device.serialNumber.isNotBlank()) Text("Серийный номер: ${device.serialNumber}",
@@ -303,6 +314,16 @@ private fun DeviceEditorDialog(
     var serial by remember(initial) { mutableStateOf(initial?.serialNumber.orEmpty()) }
     var notes by remember(initial) { mutableStateOf(initial?.notes.orEmpty()) }
     var status by remember(initial) { mutableStateOf(initial?.status ?: "Активно") }
+    var photoUri by remember(initial) { mutableStateOf(initial?.photoUri.orEmpty()) }
+    val context = LocalContext.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            } catch (_: SecurityException) { }
+            photoUri = uri.toString()
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (initial == null) "Новое устройство" else "Изменить устройство") },
@@ -314,6 +335,14 @@ private fun DeviceEditorDialog(
                 OutlinedTextField(model, { model = it }, label = { Text("Модель") }, singleLine = true)
                 OutlinedTextField(serial, { serial = it }, label = { Text("Серийный номер") }, singleLine = true)
                 OutlinedTextField(status, { status = it }, label = { Text("Состояние") }, singleLine = true)
+                OutlinedButton(onClick = { photoPicker.launch(arrayOf("image/*")) }) {
+                    Text(if (photoUri.isBlank()) "Добавить фотографию" else "Изменить фотографию")
+                }
+                if (photoUri.isNotBlank()) {
+                    AsyncImage(model = Uri.parse(photoUri), contentDescription = "Фото устройства",
+                        modifier = Modifier.fillMaxWidth().height(150.dp))
+                    TextButton(onClick = { photoUri = "" }) { Text("Убрать фотографию") }
+                }
                 OutlinedTextField(notes, { notes = it }, label = { Text("Заметки") }, minLines = 2)
             }
         },
@@ -328,7 +357,7 @@ private fun DeviceEditorDialog(
                     serialNumber = serial.trim(),
                     notes = notes.trim(),
                     status = status.trim().ifBlank { "Активно" },
-                    photoUri = initial?.photoUri.orEmpty(),
+                    photoUri = photoUri,
                     isArchived = initial?.isArchived ?: false,
                     createdAt = initial?.createdAt ?: System.currentTimeMillis()
                 ))
