@@ -70,4 +70,65 @@ class RestorePathValidationTest {
         }
     }
 
+
+    @Test
+    fun validatesManifestAgainstArchiveInventory() {
+        val hashes = mapOf(
+            "database/devicekeeper.db" to "a".repeat(64),
+            "device_photos/device-1/photo.jpg" to "b".repeat(64)
+        )
+        val fields = mapOf(
+            "formatVersion" to "2",
+            "database" to "devicekeeper.db",
+            "createdAt" to "2026-12-06T20:00:00Z",
+            "photoFiles" to "1",
+            "fileCount" to "2",
+            "sha256.database/devicekeeper.db" to hashes.getValue("database/devicekeeper.db"),
+            "sha256.device_photos/device-1/photo.jpg" to hashes.getValue("device_photos/device-1/photo.jpg")
+        )
+        validateBackupManifest(fields, hashes)
+    }
+
+    @Test
+    fun rejectsManifestWithExtraChecksumOrWrongPhotoCount() {
+        val hashes = mapOf("database/devicekeeper.db" to "a".repeat(64))
+        val base = mapOf(
+            "formatVersion" to "2",
+            "database" to "devicekeeper.db",
+            "createdAt" to "2026-12-06T20:00:00Z",
+            "photoFiles" to "0",
+            "fileCount" to "1",
+            "sha256.database/devicekeeper.db" to hashes.getValue("database/devicekeeper.db")
+        )
+        assertManifestRejected {
+            validateBackupManifest(base + ("sha256.ghost" to "0".repeat(64)), hashes)
+        }
+        assertManifestRejected {
+            validateBackupManifest(base + ("photoFiles" to "1"), hashes)
+        }
+    }
+
+    @Test
+    fun rejectsInvalidChecksumEncoding() {
+        val hashes = mapOf("database/devicekeeper.db" to "not-a-sha256")
+        val fields = mapOf(
+            "formatVersion" to "2",
+            "database" to "devicekeeper.db",
+            "createdAt" to "2026-12-06T20:00:00Z",
+            "photoFiles" to "0",
+            "fileCount" to "1",
+            "sha256.database/devicekeeper.db" to "not-a-sha256"
+        )
+        assertManifestRejected { validateBackupManifest(fields, hashes) }
+    }
+
+    private fun assertManifestRejected(block: () -> Unit) {
+        try {
+            block()
+            fail("Expected invalid manifest to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected validation failure.
+        }
+    }
+
 }
