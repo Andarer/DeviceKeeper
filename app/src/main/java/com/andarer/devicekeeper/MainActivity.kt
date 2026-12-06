@@ -13,28 +13,43 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,13 +58,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.andarer.devicekeeper.data.local.DeviceEntity
+import com.andarer.devicekeeper.presentation.devices.DevicesViewModel
 import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
 
-/**
- * DeviceKeeper — personal device, repair and parts manager.
- * Author: Andarer
- * Copyright (c) 2026 Andarer.
- */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,10 +76,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class AppDestination(
-    val title: String,
-    val icon: ImageVector
-)
+private data class AppDestination(val title: String, val icon: ImageVector)
 
 private val destinations = listOf(
     AppDestination("Главная", Icons.Filled.Home),
@@ -93,11 +103,8 @@ private fun DeviceKeeperApp() {
                 title = {
                     Column {
                         Text("DeviceKeeper", fontWeight = FontWeight.Bold)
-                        Text(
-                            "Техника под контролем",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Text("Техника под контролем", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             )
@@ -108,174 +115,220 @@ private fun DeviceKeeperApp() {
                     NavigationBarItem(
                         selected = selectedTab == index,
                         onClick = { selectedTab = index },
-                        icon = {
-                            Icon(
-                                imageVector = destination.icon,
-                                contentDescription = destination.title
-                            )
-                        },
+                        icon = { Icon(destination.icon, contentDescription = destination.title) },
                         label = { Text(destination.title) }
                     )
                 }
             }
         }
-    ) { innerPadding ->
+    ) { padding ->
         when (selectedTab) {
-            0 -> DashboardScreen(Modifier.padding(innerPadding))
-            1 -> PlaceholderScreen(
-                "Устройства",
-                "Здесь появится каталог твоей техники.",
-                Icons.Filled.PhoneAndroid,
-                Modifier.padding(innerPadding)
-            )
-            2 -> PlaceholderScreen(
-                "Ремонты",
-                "Здесь будут неисправности, диагностика и история работ.",
-                Icons.Filled.Build,
-                Modifier.padding(innerPadding)
-            )
-            3 -> PlaceholderScreen(
-                "Корзина",
-                "Здесь соберём запчасти и покупки у разных продавцов.",
-                Icons.Filled.ShoppingCart,
-                Modifier.padding(innerPadding)
-            )
-            4 -> AboutScreen(Modifier.padding(innerPadding))
+            0 -> DashboardScreen(Modifier.padding(padding))
+            1 -> DevicesScreen(Modifier.padding(padding))
+            2 -> PlaceholderScreen("Ремонты", "Здесь будут неисправности, диагностика и история работ.",
+                Icons.Filled.Build, Modifier.padding(padding))
+            3 -> PlaceholderScreen("Корзина", "Здесь соберём запчасти и покупки у разных продавцов.",
+                Icons.Filled.ShoppingCart, Modifier.padding(padding))
+            4 -> AboutScreen(Modifier.padding(padding))
         }
     }
 }
 
 @Composable
 private fun DashboardScreen(modifier: Modifier = Modifier) {
+    val vm: DevicesViewModel = viewModel()
+    val count by vm.deviceCount.collectAsState()
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            "Добро пожаловать!",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            "Управляй устройствами, ремонтами и закупками в одном месте.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("Добро пожаловать!", style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold)
+        Text("Управляй устройствами, ремонтами и закупками в одном месте.",
+            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SummaryCard("Устройства", "0", Icons.Filled.PhoneAndroid, Modifier.weight(1f))
+            SummaryCard("Устройства", count.toString(), Icons.Filled.PhoneAndroid, Modifier.weight(1f))
             SummaryCard("Ремонты", "0", Icons.Filled.Build, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SummaryCard("Запчасти", "0", Icons.Filled.Build, Modifier.weight(1f))
             SummaryCard("В корзине", "0", Icons.Filled.ShoppingCart, Modifier.weight(1f))
         }
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
-            )
-        ) {
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(18.dp)) {
-                Text(
-                    "С чего начнём?",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Text("С чего начнём?", style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.height(8.dp))
                 Text("Добавь первое устройство. Затем укажи его неисправности и необходимые запчасти.")
             }
         }
-        Text(
-            "DeviceKeeper 0.1.0 · Автор: Andarer",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("DeviceKeeper 0.2.0 · Автор: Andarer",
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
-private fun SummaryCard(
-    title: String,
-    value: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier
-) {
+private fun SummaryCard(title: String, value: String, icon: ImageVector, modifier: Modifier = Modifier) {
     Card(modifier = modifier) {
-        Column(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.labelLarge)
-            Text(
-                value,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold
-            )
+            Text(value, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-private fun PlaceholderScreen(
-    title: String,
-    description: String,
-    icon: ImageVector,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.Start,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary
+private fun DevicesScreen(modifier: Modifier = Modifier) {
+    val vm: DevicesViewModel = viewModel()
+    val devices by vm.devices.collectAsState()
+    var query by remember { mutableStateOf("") }
+    var showEditor by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<DeviceEntity?>(null) }
+
+    Scaffold(
+        modifier = modifier,
+        floatingActionButton = {
+            FloatingActionButton(onClick = { editing = null; showEditor = true }) {
+                Icon(Icons.Filled.Add, contentDescription = "Добавить устройство")
+            }
+        }
+    ) { inner ->
+        Column(Modifier.fillMaxSize().padding(inner).padding(horizontal = 16.dp, vertical = 12.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it; vm.setQuery(it) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Поиск устройств") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) }
+            )
+            Spacer(Modifier.height(12.dp))
+            Text("Всего устройств: ${devices.size}", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(8.dp))
+            if (devices.isEmpty()) {
+                Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Filled.PhoneAndroid, contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(if (query.isBlank()) "Пока нет устройств" else "Ничего не найдено",
+                        style = MaterialTheme.typography.titleLarge)
+                    Text(if (query.isBlank()) "Нажми +, чтобы добавить первое устройство."
+                        else "Попробуй изменить поисковый запрос.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(devices, key = { it.id }) { device ->
+                        DeviceCard(device,
+                            onEdit = { editing = device; showEditor = true },
+                            onDelete = { vm.delete(device) })
+                    }
+                }
+            }
+        }
+    }
+    if (showEditor) {
+        DeviceEditorDialog(
+            initial = editing,
+            onDismiss = { showEditor = false; editing = null },
+            onSave = { vm.save(it); showEditor = false; editing = null }
         )
+    }
+}
+
+@Composable
+private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onDelete: () -> Unit) {
+    Card(shape = RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(device.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(listOf(device.manufacturer, device.model).filter { it.isNotBlank() }.joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Изменить") }
+                IconButton(onClick = onDelete) { Icon(Icons.Filled.Delete, contentDescription = "Удалить") }
+            }
+            Text(device.category, style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
+            if (device.serialNumber.isNotBlank()) Text("Серийный номер: ${device.serialNumber}",
+                style = MaterialTheme.typography.bodySmall)
+            if (device.notes.isNotBlank()) Text(device.notes, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun DeviceEditorDialog(
+    initial: DeviceEntity?,
+    onDismiss: () -> Unit,
+    onSave: (DeviceEntity) -> Unit
+) {
+    var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
+    var category by remember(initial) { mutableStateOf(initial?.category ?: "Другое") }
+    var manufacturer by remember(initial) { mutableStateOf(initial?.manufacturer.orEmpty()) }
+    var model by remember(initial) { mutableStateOf(initial?.model.orEmpty()) }
+    var serial by remember(initial) { mutableStateOf(initial?.serialNumber.orEmpty()) }
+    var notes by remember(initial) { mutableStateOf(initial?.notes.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (initial == null) "Новое устройство" else "Изменить устройство") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, label = { Text("Название *") }, singleLine = true)
+                OutlinedTextField(category, { category = it }, label = { Text("Категория") }, singleLine = true)
+                OutlinedTextField(manufacturer, { manufacturer = it }, label = { Text("Производитель") }, singleLine = true)
+                OutlinedTextField(model, { model = it }, label = { Text("Модель") }, singleLine = true)
+                OutlinedTextField(serial, { serial = it }, label = { Text("Серийный номер") }, singleLine = true)
+                OutlinedTextField(notes, { notes = it }, label = { Text("Заметки") }, minLines = 2)
+            }
+        },
+        confirmButton = {
+            Button(onClick = {
+                onSave(DeviceEntity(
+                    id = initial?.id ?: 0,
+                    name = name.trim(),
+                    category = category.trim().ifBlank { "Другое" },
+                    manufacturer = manufacturer.trim(),
+                    model = model.trim(),
+                    serialNumber = serial.trim(),
+                    notes = notes.trim(),
+                    createdAt = initial?.createdAt ?: System.currentTimeMillis()
+                ))
+            }, enabled = name.isNotBlank()) { Text("Сохранить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } }
+    )
+}
+
+@Composable
+private fun PlaceholderScreen(title: String, description: String, icon: ImageVector, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.Start,
+        verticalArrangement = Arrangement.Center) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(12.dp))
         Text(title, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(8.dp))
         Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(20.dp))
-        Text(
-            "Раздел будет реализован в следующих версиях.",
-            style = MaterialTheme.typography.labelLarge
-        )
+        Text("Раздел будет реализован в следующих версиях.", style = MaterialTheme.typography.labelLarge)
     }
 }
 
 @Composable
 private fun AboutScreen(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            "О приложении",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
+    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("О приложении", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("DeviceKeeper", style = MaterialTheme.typography.titleLarge)
         Text("Личный менеджер устройств, ремонтов, запчастей и закупок.")
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Автор и владелец проекта",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text("Автор и владелец проекта", style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Andarer", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Text("Copyright © 2026 Andarer")
-        Text(
-            "Исходный код и документация: github.com/Andarer/DeviceKeeper",
-            style = MaterialTheme.typography.bodySmall
-        )
-        Text("Версия 0.1.0", style = MaterialTheme.typography.labelMedium)
+        Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
+            style = MaterialTheme.typography.bodySmall)
+        Text("Версия 0.2.0", style = MaterialTheme.typography.labelMedium)
     }
 }
