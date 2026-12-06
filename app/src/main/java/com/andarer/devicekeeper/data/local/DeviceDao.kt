@@ -12,6 +12,9 @@ interface DeviceDao {
     @Query("SELECT * FROM devices WHERE isArchived = 0 ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<DeviceEntity>>
 
+    @Query("SELECT * FROM devices ORDER BY updatedAt DESC")
+    fun observeAllIncludingArchived(): Flow<List<DeviceEntity>>
+
     @Query("""
         SELECT * FROM devices
         WHERE isArchived = 0 AND (
