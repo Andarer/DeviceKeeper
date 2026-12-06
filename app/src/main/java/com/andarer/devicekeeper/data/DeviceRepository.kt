@@ -2,6 +2,8 @@ package com.andarer.devicekeeper.data
 
 import com.andarer.devicekeeper.data.local.DeviceDao
 import com.andarer.devicekeeper.data.local.DeviceEntity
+import com.andarer.devicekeeper.data.local.IssueEntity
+import com.andarer.devicekeeper.data.local.RepairEntity
 import kotlinx.coroutines.flow.Flow
 
 class DeviceRepository(private val dao: DeviceDao) {
@@ -9,11 +11,34 @@ class DeviceRepository(private val dao: DeviceDao) {
     fun searchDevices(query: String): Flow<List<DeviceEntity>> = dao.search(query)
     fun observeArchived(): Flow<List<DeviceEntity>> = dao.observeArchived()
     fun observeCount(): Flow<Int> = dao.observeCount()
+    fun observeIssues(): Flow<List<IssueEntity>> = dao.observeIssues()
+    fun observeIssuesForDevice(deviceId: Long): Flow<List<IssueEntity>> = dao.observeIssuesForDevice(deviceId)
+    fun observeOpenIssueCount(): Flow<Int> = dao.observeOpenIssueCount()
+    fun observeRepairs(): Flow<List<RepairEntity>> = dao.observeRepairs()
+    fun observeRepairsForDevice(deviceId: Long): Flow<List<RepairEntity>> = dao.observeRepairsForDevice(deviceId)
+    fun observeRepairCount(): Flow<Int> = dao.observeRepairCount()
 
     suspend fun save(device: DeviceEntity) {
         val now = System.currentTimeMillis()
         if (device.id == 0L) dao.insert(device.copy(createdAt = now, updatedAt = now))
         else dao.update(device.copy(updatedAt = now))
+    }
+
+    suspend fun saveIssue(issue: IssueEntity) {
+        val now = System.currentTimeMillis()
+        if (issue.id == 0L) dao.insertIssue(issue.copy(createdAt = now, updatedAt = now))
+        else dao.updateIssue(issue.copy(updatedAt = now))
+    }
+
+    suspend fun setIssueStatus(issueId: Long, status: String) {
+        val now = System.currentTimeMillis()
+        dao.updateIssueStatus(issueId, status, if (status == "Решена" || status == "Закрыта") now else null, now)
+    }
+
+    suspend fun saveRepair(repair: RepairEntity) {
+        val now = System.currentTimeMillis()
+        if (repair.id == 0L) dao.insertRepair(repair.copy(createdAt = now, updatedAt = now))
+        else dao.updateRepair(repair.copy(updatedAt = now))
     }
 
     suspend fun archive(device: DeviceEntity) = dao.setArchived(device.id, true, System.currentTimeMillis())
