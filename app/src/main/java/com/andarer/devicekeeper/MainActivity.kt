@@ -190,7 +190,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 Text("Добавь первое устройство. Затем укажи его неисправности и необходимые запчасти.")
             }
         }
-        Text("DeviceKeeper 0.3.3 · Автор: Andarer",
+        Text("DeviceKeeper 0.3.4 · Автор: Andarer",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -930,10 +930,15 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
                 text = { Text("Проверка завершена. Для безопасной замены базы и вложений приложение необходимо закрыть и открыть снова. Текущие данные будут заменены содержимым архива.") },
                 confirmButton = {
                     Button(onClick = {
-                        restoreReady = false
-                        Toast.makeText(context, "Открой DeviceKeeper снова для завершения восстановления", Toast.LENGTH_LONG).show()
-                        (context as? ComponentActivity)?.finishAffinity()
-                        android.os.Process.killProcess(android.os.Process.myPid())
+                        val queued = BackupManager.commitStagedRestore(context)
+                        queued.onSuccess {
+                            restoreReady = false
+                            Toast.makeText(context, "Архив поставлен в очередь. Открой DeviceKeeper снова для завершения восстановления", Toast.LENGTH_LONG).show()
+                            (context as? ComponentActivity)?.finishAffinity()
+                            android.os.Process.killProcess(android.os.Process.myPid())
+                        }.onFailure { error ->
+                            Toast.makeText(context, "Не удалось подготовить восстановление: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+                        }
                     }) { Text("Закрыть приложение") }
                 },
                 dismissButton = { TextButton(onClick = { restoreReady = false }) { Text("Позже") } }
