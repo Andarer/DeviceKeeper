@@ -37,6 +37,20 @@ internal fun isSafeRestoreMediaPath(relative: String): Boolean =
         relative.none { it.code == 92 } &&
         relative.split('/').none { it == ".." || it.isBlank() || it == "." }
 
+internal fun parseBackupManifest(text: String): Map<String, String> {
+    val lines = text.lineSequence().toList()
+    require(lines.firstOrNull() == "DeviceKeeper backup") { "Некорректный манифест резервной копии" }
+    val fields = linkedMapOf<String, String>()
+    lines.drop(1).filter { it.isNotBlank() }.forEach { line ->
+        val at = line.indexOf('=')
+        require(at > 0 && at < line.lastIndex) { "Некорректная строка манифеста" }
+        val key = line.substring(0, at)
+        val value = line.substring(at + 1)
+        require(fields.put(key, value) == null) { "Повторяющееся поле манифеста: $key" }
+    }
+    return fields
+}
+
 object BackupManager {
     private const val DATABASE_NAME = "devicekeeper.db"
     private const val PHOTO_DIRECTORY = "device_photos"
@@ -184,10 +198,7 @@ object BackupManager {
                 }
             }
             val manifest = requireNotNull(manifestText) { "Нет манифеста резервной копии" }
-            val fields = manifest.lineSequence().mapNotNull { line ->
-                val at = line.indexOf('=')
-                if (at <= 0) null else line.substring(0, at) to line.substring(at + 1)
-            }.toMap()
+            val fields = parseBackupManifest(manifest)
             require(fields["formatVersion"] == "2" && fields["database"] == DATABASE_NAME) {
                 "Неподдерживаемый формат резервной копии"
             }
