@@ -332,6 +332,17 @@ object BackupManager {
 
     private fun recoverInterruptedRestore(context: Context): Boolean {
         val rollback = File(context.filesDir, "restore_rollback")
+        val pending = File(context.filesDir, "restore_pending")
+        val committed = File(context.filesDir, "RESTORE_COMMITTED")
+        if (committed.isFile) {
+            require(committed.readText() == "DeviceKeeper restore committed") {
+                "Повреждён маркер завершённого восстановления. Файлы сохранены."
+            }
+            if (rollback.exists()) require(rollback.deleteRecursively()) { "Не удалось очистить завершённый откат" }
+            if (pending.exists()) require(pending.deleteRecursively()) { "Не удалось очистить очередь восстановления" }
+            require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
+            return true
+        }
         if (!rollback.exists()) return false
         val journal = File(rollback, "RESTORE_JOURNAL")
         if (!journal.isFile) {
@@ -354,14 +365,7 @@ object BackupManager {
         require(state["version"] == "1" && listOf("database", "wal", "shm", "photos").all { state[it] == "true" || state[it] == "false" }) {
             "Некорректные данные журнала восстановления. Исходные файлы сохранены."
         }
-        val pending = File(context.filesDir, "restore_pending")
-        val committed = File(context.filesDir, "RESTORE_COMMITTED")
-        if (committed.isFile) {
-            require(rollback.deleteRecursively()) { "Не удалось очистить завершённое восстановление" }
-            pending.deleteRecursively()
-            require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
-            return true
-        }
+
         val database = context.getDatabasePath(DATABASE_NAME)
         val photos = File(context.filesDir, PHOTO_DIRECTORY)
         fun restoreFile(backup: File, live: File, existed: Boolean, label: String) {
