@@ -87,12 +87,13 @@ object BackupManager {
 
             // Copy DB and media into an immutable snapshot while writes are paused.
             // ZIP compression and SAF output happen only after releasing the coordinator.
-            val snapshot = File(context.cacheDir, "backup_snapshot").apply {
+            val snapshot = File(context.cacheDir, "backup_snapshot_${System.nanoTime()}").apply {
                 deleteRecursively()
                 mkdirs()
             }
             try {
                 val filesToArchive = mutableListOf<Pair<String, File>>()
+                var photoCount = 0
                 BackupCoordinator.mutex.withLock {
                     val sqlite = SQLiteDatabase.openDatabase(
                         databaseFile.absolutePath,
@@ -124,6 +125,7 @@ object BackupManager {
                     val photoDirectory = File(context.filesDir, PHOTO_DIRECTORY)
                     val photoFiles = photoDirectory.takeIf { it.isDirectory }
                         ?.walkTopDown()?.filter { it.isFile }?.toList().orEmpty()
+                    photoCount = photoFiles.size
                     photoFiles.forEach { source ->
                         val relative = source.relativeTo(photoDirectory)
                         val target = File(snapshot, "$PHOTO_DIRECTORY/${relative.path}")
@@ -154,7 +156,7 @@ object BackupManager {
                     appendLine("formatVersion=2")
                     appendLine("database=$DATABASE_NAME")
                     appendLine("createdAt=$createdAt")
-                    appendLine("photoFiles=${photoFiles.size}")
+                    appendLine("photoFiles=$photoCount")
                     appendLine("fileCount=${filesToArchive.size}")
                     checksums.forEach { (path, hash) -> appendLine("sha256.$path=$hash") }
                 }.trimEnd()
