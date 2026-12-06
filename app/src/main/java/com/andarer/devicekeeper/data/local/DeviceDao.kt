@@ -50,6 +50,12 @@ interface DeviceDao {
     @Query("SELECT * FROM attachments WHERE ownerType = :ownerType AND ownerId = :ownerId ORDER BY createdAt DESC")
     fun observeAttachments(ownerType: String, ownerId: Long): Flow<List<AttachmentEntity>>
 
+    @Query("SELECT * FROM attachments ORDER BY createdAt DESC")
+    fun observeAllAttachments(): Flow<List<AttachmentEntity>>
+
+    @Query("SELECT * FROM attachments WHERE id = :attachmentId LIMIT 1")
+    suspend fun getAttachment(attachmentId: Long): AttachmentEntity?
+
     @Query("DELETE FROM attachments WHERE id = :attachmentId")
     suspend fun deleteAttachment(attachmentId: Long)
 
