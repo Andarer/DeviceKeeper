@@ -125,7 +125,7 @@ private fun DeviceKeeperApp() {
             1 -> PlaceholderScreen(
                 "Устройства",
                 "Здесь появится каталог твоей техники.",
-                Icons.Filled.Devices,
+                Icons.Filled.PhoneAndroid,
                 Modifier.padding(innerPadding)
             )
             2 -> PlaceholderScreen(
@@ -165,7 +165,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SummaryCard("Устройства", "0", Icons.Filled.Devices, Modifier.weight(1f))
+            SummaryCard("Устройства", "0", Icons.Filled.PhoneAndroid, Modifier.weight(1f))
             SummaryCard("Ремонты", "0", Icons.Filled.Build, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
