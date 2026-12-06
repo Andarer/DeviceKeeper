@@ -386,12 +386,23 @@ object BackupManager {
                 require(oldPhotos.renameTo(photos)) { "Не удалось вернуть исходные вложения" }
             } else require(photos.exists()) { "Не найдены исходные вложения" }
         } else if (photos.exists()) require(photos.deleteRecursively()) { "Не удалось удалить новые вложения" }
+        val pendingMarker = File(pending, "RESTORE_PENDING")
+        if (pendingMarker.exists()) {
+            require(pendingMarker.renameTo(File(pending, "RESTORE_FAILED"))) {
+                "Не удалось снять очередь восстановления после аварийного отката"
+            }
+        }
         require(rollback.deleteRecursively()) { "Не удалось завершить аварийный откат" }
-        pending.deleteRecursively()
+        if (pending.exists()) {
+            require(pending.deleteRecursively()) { "Не удалось очистить очередь неудачного восстановления" }
+        }
         return true
     }
     fun applyPendingRestore(context: Context): Result<Boolean> = runCatching {
-        recoverInterruptedRestore(context)
+        // Recovery means the previous attempt was rolled back (or a committed
+        // restore was merely cleaned up). Never apply the same pending archive again
+        // during this startup.
+        if (recoverInterruptedRestore(context)) return@runCatching false
         val pending = File(context.filesDir, "restore_pending")
         if (!File(pending, "RESTORE_PENDING").isFile) return@runCatching false
         val database = context.getDatabasePath(DATABASE_NAME)
