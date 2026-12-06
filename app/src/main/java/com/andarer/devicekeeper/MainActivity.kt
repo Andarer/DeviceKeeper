@@ -559,7 +559,7 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
     if (showRepairEditor) {
         RepairEditorDialog(
             initial = editingRepair,
-            devices = allDevices.filter { !it.isArchived },
+            devices = allDevices,
             issues = issues,
             onDismiss = { showRepairEditor = false; editingRepair = null },
             onSave = { vm.saveRepair(it); showRepairEditor = false; editingRepair = null }
