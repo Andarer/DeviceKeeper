@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import com.andarer.devicekeeper.data.BackupManager
 import com.andarer.devicekeeper.data.PhotoStorage
 import com.andarer.devicekeeper.data.local.AttachmentEntity
 import com.andarer.devicekeeper.data.local.DeviceEntity
@@ -854,10 +855,45 @@ private fun PlaceholderScreen(title: String, description: String, icon: ImageVec
 
 @Composable
 private fun AboutScreen(modifier: Modifier = Modifier) {
-    Column(modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var backupInProgress by remember { mutableStateOf(false) }
+    val backupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                backupInProgress = true
+                val result = BackupManager.export(context, uri)
+                backupInProgress = false
+                result.onSuccess { count ->
+                    Toast.makeText(context, "Резервная копия создана · файлов: $count", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(context, "Ошибка резервного копирования: ${error.localizedMessage ?: "неизвестная ошибка"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("О приложении", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Text("DeviceKeeper", style = MaterialTheme.typography.titleLarge)
         Text("Личный менеджер устройств, ремонтов, запчастей и закупок.")
+        Text("Резервное копирование", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Экспортирует локальную базу данных и все фотографии/вложения в ZIP-архив. Храните копию отдельно от телефона.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(
+            onClick = {
+                val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmm", java.util.Locale.US).format(java.util.Date())
+                backupLauncher.launch("DeviceKeeper_backup_$stamp.zip")
+            },
+            enabled = !backupInProgress,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (backupInProgress) "Создание копии…" else "Создать резервную копию")
+        }
+        Text("Восстановление из архива будет добавлено отдельным безопасным шагом.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Автор и владелец проекта", style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Andarer", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
