@@ -23,7 +23,7 @@ import java.util.zip.ZipOutputStream
  */
 internal fun isSafeRestoreEntryName(name: String): Boolean {
     if (name.isBlank() || name.startsWith("/") || name.any { it.code == 92 }) return false
-    if (name.split('/').any { it == ".." || it.isBlank() }) return false
+    if (name.split('/').any { it == ".." || it == "." || it.isBlank() }) return false
     return name == "BACKUP_INFO.txt" ||
         name == "database/devicekeeper.db" ||
         name == "database/devicekeeper.db-wal" ||
