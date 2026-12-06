@@ -90,6 +90,9 @@ import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BackupManager.applyPendingRestore(this).onFailure { error ->
+            Toast.makeText(this, "Не удалось применить резервную копию: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
+        }
         setContent {
             DeviceKeeperTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -858,6 +861,25 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var backupInProgress by remember { mutableStateOf(false) }
+    var restoreInProgress by remember { mutableStateOf(false) }
+    var restoreReady by remember { mutableStateOf(false) }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                restoreInProgress = true
+                val result = BackupManager.stageRestore(context, uri)
+                restoreInProgress = false
+                result.onSuccess { count ->
+                    restoreReady = true
+                    Toast.makeText(context, "Архив проверен · файлов: $count", Toast.LENGTH_LONG).show()
+                }.onFailure { error ->
+                    Toast.makeText(context, "Ошибка проверки архива: ${error.localizedMessage ?: "неизвестная ошибка"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     val backupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
@@ -892,8 +914,31 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         ) {
             Text(if (backupInProgress) "Создание копии…" else "Создать резервную копию")
         }
-        Text("Восстановление из архива будет добавлено отдельным безопасным шагом.",
+        OutlinedButton(
+            onClick = { restoreLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+            enabled = !backupInProgress && !restoreInProgress,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (restoreInProgress) "Проверка архива…" else "Восстановить из ZIP")
+        }
+        Text("Перед восстановлением приложение проверит архив, контрольные суммы и базу данных. Текущие данные будут заменены после перезапуска.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (restoreReady) {
+            AlertDialog(
+                onDismissRequest = { restoreReady = false },
+                title = { Text("Архив готов к восстановлению") },
+                text = { Text("Проверка завершена. Для безопасной замены базы и вложений приложение необходимо закрыть и открыть снова. Текущие данные будут заменены содержимым архива.") },
+                confirmButton = {
+                    Button(onClick = {
+                        restoreReady = false
+                        Toast.makeText(context, "Открой DeviceKeeper снова для завершения восстановления", Toast.LENGTH_LONG).show()
+                        (context as? ComponentActivity)?.finishAffinity()
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }) { Text("Закрыть приложение") }
+                },
+                dismissButton = { TextButton(onClick = { restoreReady = false }) { Text("Позже") } }
+            )
+        }
         Text("Автор и владелец проекта", style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Andarer", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
