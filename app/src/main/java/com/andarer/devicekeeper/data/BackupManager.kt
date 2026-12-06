@@ -247,7 +247,7 @@ object BackupManager {
                         val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
                         val attachmentFile = File(photos, relative)
                         val photoRoot = photos.canonicalPath + File.separator
-                        require(relative.isNotBlank() && !relative.split('/').any { it == ".." || it.isBlank() } &&
+                        require(isSafeRestoreMediaPath(relative) &&
                             attachmentFile.canonicalPath.startsWith(photoRoot) && attachmentFile.isFile) {
                             "Не найдено или небезопасно вложение: $relative"
                         }
@@ -340,5 +340,5 @@ object BackupManager {
     }
 
     private fun ByteArray.toHexString(): String =
-        joinToString(separator = "") { byte -> "%02x".format(byte) }
+        joinToString(separator = "") { byte -> "%02x".format(byte.toInt() and 0xff) }
 }
