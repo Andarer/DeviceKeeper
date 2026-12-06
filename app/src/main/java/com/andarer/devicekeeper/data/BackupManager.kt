@@ -22,7 +22,7 @@ import java.util.zip.ZipOutputStream
  * The caller supplies an output URI obtained from Android's Storage Access Framework.
  */
 internal fun isSafeRestoreEntryName(name: String): Boolean {
-    if (name.isBlank() || name.startsWith("/") || name.contains('\\\\')) return false
+    if (name.isBlank() || name.startsWith("/") || name.any { it.code == 92 }) return false
     if (name.split('/').any { it == ".." || it.isBlank() }) return false
     return name == "BACKUP_INFO.txt" ||
         name == "database/devicekeeper.db" ||
@@ -34,7 +34,7 @@ internal fun isSafeRestoreEntryName(name: String): Boolean {
 internal fun isSafeRestoreMediaPath(relative: String): Boolean =
     relative.isNotBlank() &&
         !relative.startsWith("/") &&
-        !relative.contains('\\\\') &&
+        relative.none { it.code == 92 } &&
         relative.split('/').none { it == ".." || it.isBlank() || it == "." }
 
 object BackupManager {
