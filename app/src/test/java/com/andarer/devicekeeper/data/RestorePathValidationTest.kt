@@ -20,7 +20,7 @@ class RestorePathValidationTest {
         assertFalse(isSafeRestoreEntryName("database/../devicekeeper.db"))
         assertFalse(isSafeRestoreEntryName("/database/devicekeeper.db"))
         assertFalse(isSafeRestoreEntryName("device_photos/../../private.txt"))
-        assertFalse(isSafeRestoreEntryName("device_photos\\\\private.txt"))
+        assertFalse(isSafeRestoreEntryName("device_photos\\private.txt"))
         assertFalse(isSafeRestoreEntryName("unknown/payload.bin"))
         assertFalse(isSafeRestoreEntryName("device_photos/"))
     }
@@ -32,7 +32,7 @@ class RestorePathValidationTest {
         assertFalse(isSafeRestoreMediaPath("../outside.jpg"))
         assertFalse(isSafeRestoreMediaPath("nested/../../outside.jpg"))
         assertFalse(isSafeRestoreMediaPath("/absolute/photo.jpg"))
-        assertFalse(isSafeRestoreMediaPath("nested\\\\photo.jpg"))
+        assertFalse(isSafeRestoreMediaPath("nested\\photo.jpg"))
         assertFalse(isSafeRestoreMediaPath("nested//photo.jpg"))
         assertFalse(isSafeRestoreMediaPath(""))
     }
