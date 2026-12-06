@@ -355,9 +355,11 @@ object BackupManager {
             "Некорректные данные журнала восстановления. Исходные файлы сохранены."
         }
         val pending = File(context.filesDir, "restore_pending")
-        if (File(rollback, "RESTORE_COMMITTED").isFile) {
+        val committed = File(context.filesDir, "RESTORE_COMMITTED")
+        if (committed.isFile) {
             require(rollback.deleteRecursively()) { "Не удалось очистить завершённое восстановление" }
             pending.deleteRecursively()
+            require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
             return true
         }
         val database = context.getDatabasePath(DATABASE_NAME)
@@ -439,9 +441,11 @@ object BackupManager {
                 require(stagedPhotos.renameTo(photos)) { "Не удалось установить вложения" }
                 installedPhotos = true
             } else photos.mkdirs()
-            writeSyncedFile(File(rollback, "RESTORE_COMMITTED"), "committed")
+            val committed = File(context.filesDir, "RESTORE_COMMITTED")
+            writeSyncedFile(committed, "DeviceKeeper restore committed")
             rollback.deleteRecursively()
             pending.deleteRecursively()
+            require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
             true
         } catch (error: Throwable) {
             if (installedDb) database.delete()
