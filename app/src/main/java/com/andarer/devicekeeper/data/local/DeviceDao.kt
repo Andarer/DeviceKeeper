@@ -36,7 +36,7 @@ interface DeviceDao {
     suspend fun update(device: DeviceEntity)
 
     @Query("UPDATE devices SET isArchived = :archived, updatedAt = :updatedAt WHERE id = :id")
-    suspend fun setArchived(id: Long, archived: Boolean, updatedAt: Long = System.currentTimeMillis())
+    suspend fun setArchived(id: Long, archived: Boolean, updatedAt: Long)
 
     @Query("SELECT COUNT(*) FROM devices WHERE isArchived = 0")
     fun observeCount(): Flow<Int>
