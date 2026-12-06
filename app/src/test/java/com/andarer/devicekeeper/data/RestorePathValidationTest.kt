@@ -20,6 +20,7 @@ class RestorePathValidationTest {
     fun rejectsUnsafeOrUnknownArchiveEntries() {
         assertFalse(isSafeRestoreEntryName("../devicekeeper.db"))
         assertFalse(isSafeRestoreEntryName("database/../devicekeeper.db"))
+        assertFalse(isSafeRestoreEntryName("device_photos/./photo.jpg"))
         assertFalse(isSafeRestoreEntryName("/database/devicekeeper.db"))
         assertFalse(isSafeRestoreEntryName("device_photos/../../private.txt"))
         assertFalse(isSafeRestoreEntryName("device_photos\\private.txt"))
@@ -38,4 +39,35 @@ class RestorePathValidationTest {
         assertFalse(isSafeRestoreMediaPath("nested//photo.jpg"))
         assertFalse(isSafeRestoreMediaPath(""))
     }
+
+    @Test
+    fun parsesBackupManifestFieldsAndPaths() {
+        val fields = parseBackupManifest(
+            "DeviceKeeper backup\\nformatVersion=2\\ndatabase=devicekeeper.db\\nfileCount=1\\nsha256.database/devicekeeper.db=abc123"
+        )
+        assertEquals("2", fields["formatVersion"])
+        assertEquals("devicekeeper.db", fields["database"])
+        assertEquals("abc123", fields["sha256.database/devicekeeper.db"])
+    }
+
+    @Test
+    fun rejectsDuplicateManifestFields() {
+        assertManifestRejected("DeviceKeeper backup\\nformatVersion=2\\nformatVersion=2")
+    }
+
+    @Test
+    fun rejectsMalformedManifestLines() {
+        assertManifestRejected("DeviceKeeper backup\\nnot-a-field")
+        assertManifestRejected("Wrong header\\nformatVersion=2")
+    }
+
+    private fun assertManifestRejected(manifest: String) {
+        try {
+            parseBackupManifest(manifest)
+            fail("Expected invalid manifest to be rejected")
+        } catch (_: IllegalArgumentException) {
+            // Expected validation failure.
+        }
+    }
+
 }
