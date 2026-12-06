@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
 import java.io.File
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,7 +28,7 @@ object BackupManager {
             val databaseFile = context.getDatabasePath(DATABASE_NAME)
             require(databaseFile.isFile) { "База данных ещё не создана" }
 
-            // Ask SQLite to flush committed WAL pages into the main database before copying it.
+            // Flush committed WAL pages and verify the database before creating the archive.
             val sqlite = SQLiteDatabase.openDatabase(
                 databaseFile.absolutePath,
                 null,
@@ -38,6 +40,11 @@ object BackupManager {
                         throw IllegalStateException("Не удалось завершить запись базы данных")
                     }
                 }
+                sqlite.rawQuery("PRAGMA integrity_check", null).use { cursor ->
+                    if (!cursor.moveToFirst() || cursor.getString(0) != "ok") {
+                        throw IllegalStateException("Проверка целостности базы данных не пройдена")
+                    }
+                }
             } finally {
                 sqlite.close()
             }
@@ -45,49 +52,54 @@ object BackupManager {
             val photoDirectory = File(context.filesDir, PHOTO_DIRECTORY)
             val photoFiles = photoDirectory.takeIf { it.isDirectory }
                 ?.walkTopDown()?.filter { it.isFile }?.toList().orEmpty()
+            val filesToArchive = mutableListOf<Pair<String, File>>()
+            filesToArchive += "database/$DATABASE_NAME" to databaseFile
+
+            // Include SQLite sidecars if they still exist after checkpointing.
+            listOf("-wal", "-shm").forEach { suffix ->
+                val sidecar = File(databaseFile.absolutePath + suffix)
+                if (sidecar.isFile && sidecar.length() > 0L) {
+                    filesToArchive += "database/$DATABASE_NAME$suffix" to sidecar
+                }
+            }
+            photoFiles.forEach { file ->
+                val relative = file.relativeTo(photoDirectory).invariantSeparatorsPath
+                filesToArchive += "$PHOTO_DIRECTORY/$relative" to file
+            }
 
             val output = requireNotNull(context.contentResolver.openOutputStream(destination, "wt")) {
                 "Не удалось создать файл резервной копии"
             }
-            var copiedFiles = 0
+            val checksums = mutableListOf<Pair<String, String>>()
             ZipOutputStream(BufferedOutputStream(output)).use { zip ->
-                zip.putNextEntry(ZipEntry("database/$DATABASE_NAME"))
-                databaseFile.inputStream().buffered().use { it.copyTo(zip) }
-                zip.closeEntry()
-                copiedFiles++
-
-                // Include SQLite sidecars if they still exist after checkpointing.
-                listOf("-wal", "-shm").forEach { suffix ->
-                    val sidecar = File(databaseFile.absolutePath + suffix)
-                    if (sidecar.isFile && sidecar.length() > 0L) {
-                        zip.putNextEntry(ZipEntry("database/$DATABASE_NAME$suffix"))
-                        sidecar.inputStream().buffered().use { it.copyTo(zip) }
-                        zip.closeEntry()
-                        copiedFiles++
+                filesToArchive.forEach { (archivePath, file) ->
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    zip.putNextEntry(ZipEntry(archivePath))
+                    file.inputStream().buffered().use { raw ->
+                        DigestInputStream(raw, digest).use { input -> input.copyTo(zip) }
                     }
-                }
-
-                photoFiles.forEach { file ->
-                    val relative = file.relativeTo(photoDirectory).invariantSeparatorsPath
-                    zip.putNextEntry(ZipEntry("$PHOTO_DIRECTORY/$relative"))
-                    file.inputStream().buffered().use { it.copyTo(zip) }
                     zip.closeEntry()
-                    copiedFiles++
+                    checksums += archivePath to digest.digest().toHexString()
                 }
 
                 val createdAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date())
-                val manifest = """
-                    DeviceKeeper backup
-                    formatVersion=1
-                    database=$DATABASE_NAME
-                    createdAt=$createdAt
-                    photoFiles=${photoFiles.size}
-                """.trimIndent()
+                val manifest = buildString {
+                    appendLine("DeviceKeeper backup")
+                    appendLine("formatVersion=2")
+                    appendLine("database=$DATABASE_NAME")
+                    appendLine("createdAt=$createdAt")
+                    appendLine("photoFiles=${photoFiles.size}")
+                    appendLine("fileCount=${filesToArchive.size}")
+                    checksums.forEach { (path, hash) -> appendLine("sha256.$path=$hash") }
+                }.trimEnd()
                 zip.putNextEntry(ZipEntry("BACKUP_INFO.txt"))
                 zip.write(manifest.toByteArray(Charsets.UTF_8))
                 zip.closeEntry()
             }
-            copiedFiles
+            filesToArchive.size
         }
     }
+
+    private fun ByteArray.toHexString(): String =
+        joinToString(separator = "") { byte -> "%02x".format(byte) }
 }
