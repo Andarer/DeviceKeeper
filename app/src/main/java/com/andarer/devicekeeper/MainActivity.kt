@@ -405,7 +405,10 @@ private fun DeviceEditorDialog(
         }
     }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            stagedPhotoUri?.let { staged -> if (staged != initial?.photoUri) PhotoStorage.delete(staged) }
+            onDismiss()
+        },
         title = { Text(if (initial == null) "Новое устройство" else "Изменить устройство") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
