@@ -44,9 +44,9 @@ object PhotoStorage {
         return if (file.isAbsolute && file.exists()) file else Uri.parse(path)
     }
 
-    suspend fun delete(filesDir: File, path: String) = withContext(Dispatchers.IO) {
+    suspend fun delete(context: Context, path: String) = withContext(Dispatchers.IO) {
         BackupCoordinator.mutex.withLock {
-            resolveManagedMediaFile(filesDir, path)?.delete()
+            resolveManagedMediaFile(context.filesDir, path)?.delete()
         }
     }
 }

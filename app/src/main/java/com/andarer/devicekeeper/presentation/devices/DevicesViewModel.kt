@@ -83,7 +83,7 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
                     mimeType = mime, fileName = name.ifBlank { "Вложение" }
                 ))
             } catch (error: Exception) {
-                importedPath?.let { PhotoStorage.delete(it) }
+                importedPath?.let { PhotoStorage.delete(context, it) }
                 Toast.makeText(context, "Не удалось добавить вложение", Toast.LENGTH_LONG).show()
             }
         }
@@ -92,7 +92,7 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val attachment = repository.getAttachment(id) ?: return@launch
             repository.deleteAttachment(id)
-            PhotoStorage.delete(attachment.fileUri)
+            PhotoStorage.delete(context, attachment.fileUri)
         }
     }
     fun archive(device: DeviceEntity) {

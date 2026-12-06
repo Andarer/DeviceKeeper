@@ -399,7 +399,7 @@ private fun DeviceEditorDialog(
         if (uri != null) scope.launch {
             try {
                 val imported = PhotoStorage.import(context, uri)
-                stagedPhotoUri?.let { staged -> scope.launch { PhotoStorage.delete(staged) } }
+                stagedPhotoUri?.let { staged -> scope.launch { PhotoStorage.delete(context, staged) } }
                 stagedPhotoUri = imported
                 photoUri = imported
                 photoError = null
