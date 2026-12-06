@@ -1,6 +1,7 @@
 package com.andarer.devicekeeper.data.local
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -76,4 +77,51 @@ class DeviceDaoTest {
         assertEquals(1, dao.observeAllIncludingArchived().first().size)
         assertEquals(1, dao.observeIssuesForDevice(deviceId).first().size)
     }
+    @Test
+    fun migration3To4PreservesExistingDevices() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "migration-test.db"
+        context.deleteDatabase(databaseName)
+        val file = context.getDatabasePath(databaseName)
+        file.parentFile?.mkdirs()
+        val legacy = SQLiteDatabase.openOrCreateDatabase(file, null)
+        legacy.execSQL("""
+            CREATE TABLE devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL,
+                manufacturer TEXT NOT NULL,
+                model TEXT NOT NULL,
+                serialNumber TEXT NOT NULL,
+                notes TEXT NOT NULL,
+                status TEXT NOT NULL,
+                photoUri TEXT NOT NULL,
+                isArchived INTEGER NOT NULL,
+                createdAt INTEGER NOT NULL,
+                updatedAt INTEGER NOT NULL
+            )
+        """.trimIndent())
+        legacy.execSQL("""
+            INSERT INTO devices
+            (id, name, category, manufacturer, model, serialNumber, notes, status, photoUri, isArchived, createdAt, updatedAt)
+            VALUES (41, 'Старое устройство', 'Смартфон', 'Тест', 'Модель', '', '', 'Активно', '', 0, 100, 100)
+        """.trimIndent())
+        legacy.version = 3
+        legacy.close()
+
+        val migrated = Room.databaseBuilder(context, DeviceKeeperDatabase::class.java, databaseName)
+            .addMigrations(DeviceKeeperDatabase.MIGRATION_3_4)
+            .build()
+        try {
+            val stored = migrated.deviceDao().observeAll().first().single()
+            assertEquals(41L, stored.id)
+            assertEquals("Старое устройство", stored.name)
+            assertEquals(0, migrated.deviceDao().observeIssues().first().size)
+            assertEquals(0, migrated.deviceDao().observeRepairs().first().size)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(databaseName)
+        }
+    }
+
 }
