@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.andarer.devicekeeper.data.DeviceRepository
 import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.data.local.DeviceKeeperDatabase
+import com.andarer.devicekeeper.data.local.IssueEntity
+import com.andarer.devicekeeper.data.local.RepairEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flatMapLatest
@@ -29,12 +31,29 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
 
     val deviceCount = repository.observeCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val issues = repository.observeIssues()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val openIssueCount = repository.observeOpenIssueCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    val repairs = repository.observeRepairs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val repairCount = repository.observeRepairCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     fun setQuery(value: String) { query.value = value }
     fun showArchived(value: Boolean) { showArchived.value = value }
 
     fun save(device: DeviceEntity) {
         viewModelScope.launch { repository.save(device) }
+    }
+    fun saveIssue(issue: IssueEntity) {
+        viewModelScope.launch { repository.saveIssue(issue) }
+    }
+    fun setIssueStatus(issueId: Long, status: String) {
+        viewModelScope.launch { repository.setIssueStatus(issueId, status) }
+    }
+    fun saveRepair(repair: RepairEntity) {
+        viewModelScope.launch { repository.saveRepair(repair) }
     }
     fun archive(device: DeviceEntity) {
         viewModelScope.launch { repository.archive(device) }
