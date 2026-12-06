@@ -2,11 +2,16 @@ package com.andarer.devicekeeper
 
 import android.os.Bundle
 import android.net.Uri
+import android.content.Intent
+import android.widget.Toast
+import java.io.File
+import androidx.core.content.FileProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -179,7 +184,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 Text("Добавь первое устройство. Затем укажи его неисправности и необходимые запчасти.")
             }
         }
-        Text("DeviceKeeper 0.3.0 · Автор: Andarer",
+        Text("DeviceKeeper 0.3.1 · Автор: Andarer",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -624,6 +629,7 @@ private fun AttachmentList(
     onAdd: () -> Unit,
     onDelete: (Long) -> Unit
 ) {
+    val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Вложения: ${attachments.size}", modifier = Modifier.weight(1f),
@@ -631,7 +637,23 @@ private fun AttachmentList(
             TextButton(onClick = onAdd) { Text("Добавить файл") }
         }
         attachments.forEach { attachment ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clickable {
+                val file = File(attachment.fileUri)
+                if (!file.exists()) {
+                    Toast.makeText(context, "Файл не найден", Toast.LENGTH_SHORT).show()
+                } else {
+                    try {
+                        val contentUri = FileProvider.getUriForFile(context, context.packageName + ".fileprovider", file)
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(contentUri, attachment.mimeType)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(Intent.createChooser(intent, "Открыть файл"))
+                    } catch (error: Exception) {
+                        Toast.makeText(context, "Не удалось открыть файл: ${error.localizedMessage ?: "нет подходящего приложения"}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, verticalAlignment = Alignment.CenterVertically) {
                 if (attachment.mimeType.startsWith("image/")) {
                     AsyncImage(
                         model = PhotoStorage.resolve(attachment.fileUri),
@@ -815,6 +837,6 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("Copyright © 2026 Andarer")
         Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
             style = MaterialTheme.typography.bodySmall)
-        Text("Версия 0.3.0", style = MaterialTheme.typography.labelMedium)
+        Text("Версия 0.3.1", style = MaterialTheme.typography.labelMedium)
     }
 }
