@@ -92,7 +92,7 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             val attachment = repository.getAttachment(id) ?: return@launch
             repository.deleteAttachment(id)
-            PhotoStorage.delete(context, attachment.fileUri)
+            PhotoStorage.delete(getApplication<Application>(), attachment.fileUri)
         }
     }
     fun archive(device: DeviceEntity) {
