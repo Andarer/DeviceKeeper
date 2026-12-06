@@ -5,6 +5,8 @@ import android.net.Uri
 import android.content.Intent
 import android.widget.Toast
 import java.io.File
+import java.math.BigDecimal
+import java.math.RoundingMode
 import androidx.core.content.FileProvider
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -678,6 +680,10 @@ private fun AttachmentList(
     }
 }
 
+private fun parseMoneyMinor(value: String): Long? = runCatching {
+    BigDecimal(value.trim().replace(',', '.')).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
+}.getOrNull()?.takeIf { it >= 0L }
+
 private fun formatMoney(minor: Long): String = "%.2f".format(minor / 100.0)
 
 @Composable
@@ -788,8 +794,8 @@ private fun RepairEditorDialog(
         confirmButton = {
             Button(
                 enabled = title.isNotBlank() && deviceId != null &&
-                    (labor.toDoubleOrNull() ?: -1.0) >= 0 &&
-                    (partsCost.toDoubleOrNull() ?: -1.0) >= 0,
+                    parseMoneyMinor(labor) != null &&
+                    parseMoneyMinor(partsCost) != null,
                 onClick = {
                     val now = System.currentTimeMillis()
                     onSave(RepairEntity(
@@ -799,8 +805,8 @@ private fun RepairEditorDialog(
                         diagnosis = diagnosis.trim(),
                         workDescription = work.trim(),
                         partsDescription = parts.trim(),
-                        laborCostMinor = ((labor.toDoubleOrNull() ?: 0.0) * 100).toLong(),
-                        partsCostMinor = ((partsCost.toDoubleOrNull() ?: 0.0) * 100).toLong(),
+                        laborCostMinor = parseMoneyMinor(labor) ?: 0L,
+                        partsCostMinor = parseMoneyMinor(partsCost) ?: 0L,
                         performedAt = now,
                         createdAt = now
                     ))
