@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 
 class DeviceRepository(private val dao: DeviceDao) {
     fun observeDevices(): Flow<List<DeviceEntity>> = dao.observeAll()
+    fun observeAllDevicesIncludingArchived(): Flow<List<DeviceEntity>> = dao.observeAllIncludingArchived()
     fun searchDevices(query: String): Flow<List<DeviceEntity>> = dao.search(query)
     fun observeArchived(): Flow<List<DeviceEntity>> = dao.observeArchived()
     fun observeCount(): Flow<Int> = dao.observeCount()
