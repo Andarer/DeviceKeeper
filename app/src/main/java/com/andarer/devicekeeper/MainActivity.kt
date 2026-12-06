@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -254,7 +255,7 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                     Icon(Icons.Filled.PhoneAndroid, contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text(if (showArchived) "Архив пуст" else if (query.isBlank()) "Пока нет устройств" else "Ничего не найдено",
+                    Text(if (devices.isNotEmpty()) "По выбранным фильтрам ничего не найдено" else if (showArchived) "Архив пуст" else if (query.isBlank()) "Пока нет устройств" else "Ничего не найдено",
                         style = MaterialTheme.typography.titleLarge)
                     Text(if (query.isBlank()) "Нажми +, чтобы добавить первое устройство."
                         else "Попробуй изменить поисковый запрос.",
