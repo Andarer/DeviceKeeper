@@ -1,7 +1,6 @@
 package com.andarer.devicekeeper.data.local
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -10,19 +9,25 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DeviceDao {
-    @Query("SELECT * FROM devices ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM devices WHERE isArchived = 0 ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<DeviceEntity>>
 
     @Query("""
         SELECT * FROM devices
-        WHERE name LIKE '%' || :query || '%'
-           OR category LIKE '%' || :query || '%'
-           OR manufacturer LIKE '%' || :query || '%'
-           OR model LIKE '%' || :query || '%'
-           OR serialNumber LIKE '%' || :query || '%'
+        WHERE isArchived = 0 AND (
+            name LIKE '%' || :query || '%'
+            OR category LIKE '%' || :query || '%'
+            OR manufacturer LIKE '%' || :query || '%'
+            OR model LIKE '%' || :query || '%'
+            OR serialNumber LIKE '%' || :query || '%'
+            OR status LIKE '%' || :query || '%'
+        )
         ORDER BY updatedAt DESC
     """)
     fun search(query: String): Flow<List<DeviceEntity>>
+
+    @Query("SELECT * FROM devices WHERE isArchived = 1 ORDER BY updatedAt DESC")
+    fun observeArchived(): Flow<List<DeviceEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(device: DeviceEntity): Long
@@ -30,9 +35,9 @@ interface DeviceDao {
     @Update
     suspend fun update(device: DeviceEntity)
 
-    @Delete
-    suspend fun delete(device: DeviceEntity)
+    @Query("UPDATE devices SET isArchived = :archived, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun setArchived(id: Long, archived: Boolean, updatedAt: Long = System.currentTimeMillis())
 
-    @Query("SELECT COUNT(*) FROM devices")
+    @Query("SELECT COUNT(*) FROM devices WHERE isArchived = 0")
     fun observeCount(): Flow<Int>
 }
