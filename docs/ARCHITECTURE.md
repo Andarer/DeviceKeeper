@@ -41,7 +41,7 @@ Room DAO, сущности БД, репозитории, мапперы и эк�
 ## Предлагаемая структура исходников
 
 ~~~
-app/src/main/java/com/anderer/devicekeeper/
+app/src/main/java/com/andarer/devicekeeper/
 ├── MainActivity.kt
 ├── data/
 │   ├── local/
