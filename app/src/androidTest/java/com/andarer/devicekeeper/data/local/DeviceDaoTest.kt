@@ -106,6 +106,19 @@ class DeviceDaoTest {
             (id, name, category, manufacturer, model, serialNumber, notes, status, photoUri, isArchived, createdAt, updatedAt)
             VALUES (41, 'Старое устройство', 'Смартфон', 'Тест', 'Модель', '', '', 'Активно', '', 0, 100, 100)
         """.trimIndent())
+        legacy.execSQL("""
+            CREATE TABLE attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                ownerType TEXT NOT NULL,
+                ownerId INTEGER NOT NULL,
+                fileUri TEXT NOT NULL,
+                mimeType TEXT NOT NULL,
+                fileName TEXT NOT NULL,
+                description TEXT NOT NULL,
+                createdAt INTEGER NOT NULL
+            )
+        """.trimIndent())
+        legacy.execSQL("CREATE INDEX index_attachments_ownerType_ownerId ON attachments(ownerType, ownerId)")
         legacy.version = 3
         legacy.close()
 
