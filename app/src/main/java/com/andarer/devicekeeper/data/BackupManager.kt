@@ -51,6 +51,29 @@ internal fun parseBackupManifest(text: String): Map<String, String> {
     return fields
 }
 
+internal fun validateBackupManifest(fields: Map<String, String>, hashes: Map<String, String>) {
+    require(fields["formatVersion"] == "2" && fields["database"] == "devicekeeper.db") {
+        "Неподдерживаемый формат резервной копии"
+    }
+    require(!fields["createdAt"].isNullOrBlank()) { "В манифесте отсутствует дата создания" }
+    val fileCount = fields["fileCount"]?.toIntOrNull()
+        ?: throw IllegalArgumentException("Некорректное количество файлов в манифесте")
+    require(fileCount == hashes.size) { "Количество файлов не совпадает с манифестом" }
+    val photoCount = fields["photoFiles"]?.toIntOrNull()
+        ?: throw IllegalArgumentException("Некорректное количество фотографий в манифесте")
+    require(photoCount >= 0 && photoCount == hashes.keys.count { it.startsWith("device_photos/") }) {
+        "Количество вложений не совпадает с манифестом"
+    }
+    val expectedKeys = setOf("formatVersion", "database", "createdAt", "photoFiles", "fileCount") +
+        hashes.keys.map { "sha256.$it" }
+    require(fields.keys == expectedKeys) { "Состав полей манифеста не совпадает с архивом" }
+    hashes.forEach { (path, hash) ->
+        require(hash.matches(Regex("[0-9a-f]{64}")) && fields["sha256.$path"] == hash) {
+            "Контрольная сумма не совпадает: $path"
+        }
+    }
+}
+
 object BackupManager {
     private const val DATABASE_NAME = "devicekeeper.db"
     private const val PHOTO_DIRECTORY = "device_photos"
@@ -199,14 +222,8 @@ object BackupManager {
             }
             val manifest = requireNotNull(manifestText) { "Нет манифеста резервной копии" }
             val fields = parseBackupManifest(manifest)
-            require(fields["formatVersion"] == "2" && fields["database"] == DATABASE_NAME) {
-                "Неподдерживаемый формат резервной копии"
-            }
+            validateBackupManifest(fields, hashes)
             require(seen.contains("database/$DATABASE_NAME")) { "В архиве отсутствует база данных" }
-            require(fields["fileCount"]?.toIntOrNull() == hashes.size) { "Количество файлов не совпадает с манифестом" }
-            hashes.forEach { (path, hash) ->
-                require(fields["sha256.$path"] == hash) { "Контрольная сумма не совпадает: $path" }
-            }
 
             val dbFile = File(staging, "database/$DATABASE_NAME")
             require(dbFile.isFile && dbFile.length() > 0L) { "Файл базы данных пуст" }
