@@ -163,7 +163,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 Text("Добавь первое устройство. Затем укажи его неисправности и необходимые запчасти.")
             }
         }
-        Text("DeviceKeeper 0.2.0 · Автор: Andarer",
+        Text("DeviceKeeper 0.2.1 · Автор: Andarer",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -223,7 +223,7 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                     Icon(Icons.Filled.PhoneAndroid, contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text(if (query.isBlank()) "Пока нет устройств" else "Ничего не найдено",
+                    Text(if (showArchived) "Архив пуст" else if (query.isBlank()) "Пока нет устройств" else "Ничего не найдено",
                         style = MaterialTheme.typography.titleLarge)
                     Text(if (query.isBlank()) "Нажми +, чтобы добавить первое устройство."
                         else "Попробуй изменить поисковый запрос.",
@@ -364,6 +364,6 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("Copyright © 2026 Andarer")
         Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
             style = MaterialTheme.typography.bodySmall)
-        Text("Версия 0.2.0", style = MaterialTheme.typography.labelMedium)
+        Text("Версия 0.2.1", style = MaterialTheme.typography.labelMedium)
     }
 }
