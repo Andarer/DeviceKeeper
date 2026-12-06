@@ -187,7 +187,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 Text("Добавь первое устройство. Затем укажи его неисправности и необходимые запчасти.")
             }
         }
-        Text("DeviceKeeper 0.3.2 · Автор: Andarer",
+        Text("DeviceKeeper 0.3.3 · Автор: Andarer",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -900,6 +900,6 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("Copyright © 2026 Andarer")
         Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
             style = MaterialTheme.typography.bodySmall)
-        Text("Версия 0.3.2", style = MaterialTheme.typography.labelMedium)
+        Text("Версия 0.3.3", style = MaterialTheme.typography.labelMedium)
     }
 }
