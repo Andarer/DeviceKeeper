@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 class DeviceRepository(private val dao: DeviceDao) {
     fun observeDevices(): Flow<List<DeviceEntity>> = dao.observeAll()
     fun searchDevices(query: String): Flow<List<DeviceEntity>> = dao.search(query)
+    fun observeArchived(): Flow<List<DeviceEntity>> = dao.observeArchived()
     fun observeCount(): Flow<Int> = dao.observeCount()
 
     suspend fun save(device: DeviceEntity) {
@@ -15,5 +16,6 @@ class DeviceRepository(private val dao: DeviceDao) {
         else dao.update(device.copy(updatedAt = now))
     }
 
-    suspend fun delete(device: DeviceEntity) = dao.delete(device)
+    suspend fun archive(device: DeviceEntity) = dao.setArchived(device.id, true)
+    suspend fun restore(device: DeviceEntity) = dao.setArchived(device.id, false)
 }
