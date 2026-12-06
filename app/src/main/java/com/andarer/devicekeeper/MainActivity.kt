@@ -450,10 +450,11 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
     val repairs by vm.repairs.collectAsState()
     val attachments by vm.attachments.collectAsState()
     val context = LocalContext.current
+    var pendingAttachmentOwner by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        uris.forEach { uri ->
-            val owner = pendingAttachmentOwner
-            if (owner != null) vm.addAttachment(context, uri, owner.first, owner.second)
+        val owner = pendingAttachmentOwner
+        if (owner != null) {
+            uris.forEach { uri -> vm.addAttachment(context, uri, owner.first, owner.second) }
         }
         pendingAttachmentOwner = null
     }
@@ -461,7 +462,6 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
     var showRepairEditor by remember { mutableStateOf(false) }
     var editingIssue by remember { mutableStateOf<IssueEntity?>(null) }
     var issueFilter by remember { mutableStateOf("Все") }
-    var pendingAttachmentOwner by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val deviceNames = allDevices.associate { it.id to it.name }
     val filteredIssues = issues.filter { issueFilter == "Все" || it.status == issueFilter }
 
@@ -507,7 +507,7 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
                         onEdit = { editingIssue = issue; showIssueEditor = true },
                         onStatus = { vm.setIssueStatus(issue.id, it) },
                         attachments = attachments.filter { it.ownerType == "issue" && it.ownerId == issue.id },
-                        onAddAttachments = { pendingAttachmentOwner = "issue" to issue.id; attachmentPicker.launch(arrayOf("*/*")) },
+                        onAddAttachments = { pendingAttachmentOwner = ("issue" to issue.id); attachmentPicker.launch(arrayOf("*/*")) },
                         onDeleteAttachment = vm::deleteAttachment
                     )
                 }
@@ -530,7 +530,7 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
                         repair = repair,
                         deviceName = deviceNames[repair.deviceId] ?: "Устройство #${repair.deviceId}",
                         attachments = attachments.filter { it.ownerType == "repair" && it.ownerId == repair.id },
-                        onAddAttachments = { pendingAttachmentOwner = "repair" to repair.id; attachmentPicker.launch(arrayOf("*/*")) },
+                        onAddAttachments = { pendingAttachmentOwner = ("repair" to repair.id); attachmentPicker.launch(arrayOf("*/*")) },
                         onDeleteAttachment = vm::deleteAttachment
                     )
                 }
