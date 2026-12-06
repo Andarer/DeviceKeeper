@@ -24,13 +24,13 @@
         android:pathData="M33,23h23v26H33z" />
     <path
         android:fillColor="#061A2C"
-        android:pathData="M43,13a2,2 0,1 0,0.01 0z" />
+        android:pathData="M43,13 C43,11.9 43.9,11 45,11 C46.1,11 47,11.9 47,13 C47,14.1 46.1,15 45,15 C43.9,15 43,14.1 43,13 Z" />
     <path
         android:fillColor="#E8F0F5"
         android:pathData="M72,43l4,-5 4,5 6,-1 1,6 5,3 -3,5 2,6 -6,3 -1,6 -6,0 -4,5 -5,-4 -6,2 -3,-5 -6,-2 1,-6 -4,-4 4,-5 -1,-6 6,-2 2,-6 6,2z" />
     <path
         android:fillColor="#0B223C"
-        android:pathData="M74,47a12,12 0,1 0,0.01 0z" />
+        android:pathData="M62,59 C62,52.37 67.37,47 74,47 C80.63,47 86,52.37 86,59 C86,65.63 80.63,71 74,71 C67.37,71 62,65.63 62,59 Z" />
     <path
         android:fillColor="#22D7A8"
         android:pathData="M66,59l5,5 11,-12 4,4 -15,16 -9,-9z" />
