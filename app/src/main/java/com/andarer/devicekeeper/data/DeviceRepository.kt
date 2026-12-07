@@ -14,6 +14,7 @@ class DeviceRepository(private val dao: DeviceDao) {
     fun observeAllDevicesIncludingArchived(): Flow<List<DeviceEntity>> = dao.observeAllIncludingArchived()
     fun searchDevices(query: String): Flow<List<DeviceEntity>> = dao.search(query)
     fun observeArchived(): Flow<List<DeviceEntity>> = dao.observeArchived()
+    fun searchArchived(query: String): Flow<List<DeviceEntity>> = dao.searchArchived(query)
     fun observeCount(): Flow<Int> = dao.observeCount()
     fun observeIssues(): Flow<List<IssueEntity>> = dao.observeIssues()
     fun observeIssuesForDevice(deviceId: Long): Flow<List<IssueEntity>> = dao.observeIssuesForDevice(deviceId)
