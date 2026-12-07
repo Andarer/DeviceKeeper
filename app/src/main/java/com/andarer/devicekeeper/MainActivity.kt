@@ -663,7 +663,7 @@ private fun AttachmentList(
         }
         attachments.forEach { attachment ->
             Row(Modifier.fillMaxWidth().clickable {
-                val file = PhotoStorage.resolveManagedMediaFile(context.filesDir, attachment.fileUri)
+                val file = resolveManagedMediaFile(context.filesDir, attachment.fileUri)
                 if (file == null || !file.isFile) {
                     Toast.makeText(context, "Файл не найден", Toast.LENGTH_SHORT).show()
                 } else {
