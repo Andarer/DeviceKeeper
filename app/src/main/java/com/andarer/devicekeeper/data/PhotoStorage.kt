@@ -56,10 +56,14 @@ object PhotoStorage {
         }
     }
 
-    fun resolve(path: String): Any? {
+    fun resolve(context: Context, path: String): Any? {
         if (path.isBlank()) return null
-        val file = File(path)
-        return if (file.isAbsolute && file.exists()) file else Uri.parse(path)
+        val uri = Uri.parse(path)
+        // Content/resource URIs retain their normal Android resolver behavior.
+        // Absolute filesystem paths are accepted only inside app-managed media storage.
+        if (uri.scheme != null && uri.scheme != "file") return uri
+        val localPath = if (uri.scheme == "file") uri.path ?: return null else path
+        return resolveManagedMediaFile(context.filesDir, localPath)?.takeIf { it.isFile }
     }
 
     suspend fun delete(context: Context, path: String) = withContext(Dispatchers.IO) {
