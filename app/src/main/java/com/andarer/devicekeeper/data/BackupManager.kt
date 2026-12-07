@@ -336,6 +336,11 @@ object BackupManager {
     fun commitStagedRestore(context: Context): Result<Boolean> = runCatching {
         val staged = File(context.filesDir, "restore_staged")
         val pending = File(context.filesDir, "restore_pending")
+        require(
+            !File(context.filesDir, "restore_rollback").exists() &&
+                !File(context.filesDir, "RESTORE_COMMITTED").exists() &&
+                !File(context.filesDir, "RESTORE_ROLLED_BACK").exists()
+        ) { "Сначала необходимо завершить восстановление предыдущей операции" }
         require(File(staged, "database/$DATABASE_NAME").isFile) {
             "Нет проверенной резервной копии для восстановления"
         }
