@@ -95,7 +95,12 @@ class RestorePathValidationTest {
 
             assertEquals(managedFile.canonicalFile,
                 resolveManagedMediaFile(filesDir, managedFile.absolutePath))
+            assertEquals(managedFile.canonicalFile,
+                resolveManagedMediaFile(filesDir, "device_photos/photo.jpg"))
+            assertEquals(managedFile.canonicalFile,
+                resolveManagedMediaFile(filesDir, "file://${managedFile.absolutePath}"))
             assertEquals(null, resolveManagedMediaFile(filesDir, outsideFile.absolutePath))
+            assertEquals(null, resolveManagedMediaFile(filesDir, "file://${outsideFile.absolutePath}"))
             assertEquals(null,
                 resolveManagedMediaFile(filesDir, File(managedDir, "../private.txt").absolutePath))
             assertEquals(null, resolveManagedMediaFile(filesDir, "relative/photo.jpg"))
