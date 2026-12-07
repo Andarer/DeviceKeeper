@@ -36,7 +36,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.AlertDialog
@@ -107,7 +107,7 @@ private data class AppDestination(val title: String, val icon: ImageVector)
 
 private val destinations = listOf(
     AppDestination("Главная", Icons.Filled.Home),
-    AppDestination("Устройства", Icons.Filled.PhoneAndroid),
+    AppDestination("Устройства", Icons.Filled.Phone),
     AppDestination("Ремонты", Icons.Filled.Build),
     AppDestination("Корзина", Icons.Filled.ShoppingCart),
     AppDestination("О приложении", Icons.Filled.Info)
@@ -175,7 +175,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
         Text("Управляй устройствами, ремонтами и закупками в одном месте.",
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SummaryCard("Устройства", count.toString(), Icons.Filled.PhoneAndroid, Modifier.weight(1f))
+            SummaryCard("Устройства", count.toString(), Icons.Filled.Phone, Modifier.weight(1f))
             SummaryCard("Открытые проблемы", issueCount.toString(), Icons.Filled.Build, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -190,7 +190,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 Text("Добавь первое устройство. Затем укажи его неисправности и необходимые запчасти.")
             }
         }
-        Text("DeviceKeeper 0.3.4 · Автор: Andarer",
+        Text("DeviceKeeper 0.3.5 · Автор: Andarer",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -267,7 +267,7 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
             if (visibleDevices.isEmpty()) {
                 Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Filled.PhoneAndroid, contentDescription = null,
+                    Icon(Icons.Filled.Phone, contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(12.dp))
                     Text(if (devices.isNotEmpty()) "По выбранным фильтрам ничего не найдено" else if (showArchived) "Архив пуст" else if (query.isBlank()) "Пока нет устройств" else "Ничего не найдено",
@@ -950,6 +950,6 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("Copyright © 2026 Andarer")
         Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
             style = MaterialTheme.typography.bodySmall)
-        Text("Версия 0.3.4", style = MaterialTheme.typography.labelMedium)
+        Text("Версия 0.3.5", style = MaterialTheme.typography.labelMedium)
     }
 }
