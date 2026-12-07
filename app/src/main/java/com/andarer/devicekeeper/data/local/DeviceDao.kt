@@ -68,6 +68,9 @@ interface DeviceDao {
     @Query("SELECT * FROM issues WHERE deviceId = :deviceId ORDER BY updatedAt DESC")
     fun observeIssuesForDevice(deviceId: Long): Flow<List<IssueEntity>>
 
+    @Query("SELECT deviceId FROM issues WHERE id = :issueId LIMIT 1")
+    suspend fun getIssueDeviceId(issueId: Long): Long?
+
     @Insert
     suspend fun insertIssue(issue: IssueEntity): Long
 
