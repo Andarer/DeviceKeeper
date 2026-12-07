@@ -14,7 +14,7 @@ internal fun resolveManagedMediaFile(filesDir: File, path: String): File? {
     return runCatching {
         val root = File(filesDir, "device_photos").canonicalFile
         val candidate = when {
-            path.startsWith("file://") -> File(runCatching { URI(path).path }.getOrNull() ?: return null)
+            path.startsWith("file:") -> File(runCatching { URI(path).path }.getOrNull() ?: return null)
             path.startsWith("device_photos/") -> File(filesDir, path)
             else -> File(path)
         }
