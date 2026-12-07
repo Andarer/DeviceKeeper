@@ -12,6 +12,7 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URI
 import java.util.zip.ZipInputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -43,7 +44,7 @@ internal fun isSafeRestoreMediaPath(relative: String): Boolean =
 
 internal fun managedMediaRelativePath(path: String): String? {
     val localPath = when {
-        path.startsWith("file://") -> Uri.parse(path).path ?: return null
+        path.startsWith("file://") -> runCatching { URI(path).path }.getOrNull() ?: return null
         path.startsWith("/") -> path
         path.startsWith("device_photos/") -> return path.removePrefix("device_photos/")
         else -> return null
