@@ -467,7 +467,6 @@ private fun DeviceEditorDialog(
 @Composable
 private fun RepairsScreen(modifier: Modifier = Modifier) {
     val vm: DevicesViewModel = viewModel()
-    val devices by vm.devices.collectAsState()
     val allDevices by vm.allDevices.collectAsState()
     val issues by vm.issues.collectAsState()
     val repairs by vm.repairs.collectAsState()
@@ -567,7 +566,7 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
     if (showIssueEditor) {
         IssueEditorDialog(
             initial = editingIssue,
-            devices = devices,
+            devices = allDevices,
             onDismiss = { showIssueEditor = false; editingIssue = null },
             onSave = { vm.saveIssue(it); showIssueEditor = false; editingIssue = null }
         )
@@ -707,7 +706,11 @@ private fun parseMoneyMinor(value: String): Long? = runCatching {
     BigDecimal(value.trim().replace(',', '.')).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
 }.getOrNull()?.takeIf { it >= 0L }
 
-private fun formatMoney(minor: Long): String = "%.2f".format(minor / 100.0)
+private fun formatMoney(minor: Long): String =
+    BigDecimal.valueOf(minor, 2).setScale(2, RoundingMode.HALF_UP).toPlainString()
+
+private fun formatMoney(minor: BigDecimal): String =
+    minor.movePointLeft(2).setScale(2, RoundingMode.HALF_UP).toPlainString()
 
 @Composable
 private fun DevicePicker(devices: List<DeviceEntity>, selectedId: Long?, onSelected: (Long) -> Unit) {
@@ -872,6 +875,7 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            restoreReady = false
             scope.launch {
                 restoreInProgress = true
                 val result = BackupManager.stageRestore(context, uri)
