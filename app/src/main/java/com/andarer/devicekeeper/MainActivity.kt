@@ -327,11 +327,23 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                     Icon(Icons.Filled.Phone, contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text(if (devices.isNotEmpty()) "По выбранным фильтрам ничего не найдено" else if (showArchived) "Архив пуст" else if (query.isBlank()) "Пока нет устройств" else "Ничего не найдено",
-                        style = MaterialTheme.typography.titleLarge)
-                    Text(if (query.isBlank()) "Нажми +, чтобы добавить первое устройство."
-                        else "Попробуй изменить поисковый запрос.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        when {
+                            devices.isNotEmpty() -> "По выбранным фильтрам ничего не найдено"
+                            showArchived && query.isBlank() -> "Архив пуст"
+                            !showArchived && query.isBlank() -> "Пока нет устройств"
+                            else -> "Ничего не найдено"
+                        },
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        when {
+                            devices.isNotEmpty() -> "Измени или сбрось фильтры."
+                            query.isBlank() -> "Нажми +, чтобы добавить первое устройство."
+                            else -> "Попробуй изменить поисковый запрос."
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
