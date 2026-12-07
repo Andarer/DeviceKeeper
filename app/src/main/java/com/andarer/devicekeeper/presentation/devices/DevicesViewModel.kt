@@ -30,10 +30,14 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
     private val showArchived = MutableStateFlow(false)
 
     val devices = showArchived.flatMapLatest { archived ->
-        if (archived) repository.observeArchived()
-        else query.flatMapLatest { text ->
-            if (text.isBlank()) repository.observeDevices()
-            else repository.searchDevices(text.trim())
+        query.flatMapLatest { text ->
+            if (archived) {
+                if (text.isBlank()) repository.observeArchived()
+                else repository.searchArchived(text.trim())
+            } else {
+                if (text.isBlank()) repository.observeDevices()
+                else repository.searchDevices(text.trim())
+            }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
