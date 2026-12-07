@@ -56,7 +56,13 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
     fun showArchived(value: Boolean) { showArchived.value = value }
 
     fun save(device: DeviceEntity) {
-        viewModelScope.launch { repository.save(device) }
+        viewModelScope.launch {
+            val previousPhoto = if (device.id == 0L) null else repository.getDevice(device.id)?.photoUri
+            repository.save(device)
+            if (!previousPhoto.isNullOrBlank() && previousPhoto != device.photoUri) {
+                PhotoStorage.delete(getApplication<Application>(), previousPhoto)
+            }
+        }
     }
     fun saveIssue(issue: IssueEntity) {
         viewModelScope.launch { repository.saveIssue(issue) }
