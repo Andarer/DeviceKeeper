@@ -79,6 +79,7 @@ internal fun validateBackupManifest(fields: Map<String, String>, hashes: Map<Str
 }
 
 object BackupManager {
+    private val restoreLock = Any()
     private const val DATABASE_NAME = "devicekeeper.db"
     private const val PHOTO_DIRECTORY = "device_photos"
     private const val MAX_ARCHIVE_ENTRIES = 10_000
@@ -495,7 +496,8 @@ object BackupManager {
         require(rolledBack.delete()) { "Не удалось очистить маркер завершённого отката" }
         return true
     }
-    fun applyPendingRestore(context: Context): Result<Boolean> = runCatching {
+    fun applyPendingRestore(context: Context): Result<Boolean> = synchronized(restoreLock) {
+        runCatching {
         // Recovery means the previous attempt was rolled back (or a committed
         // restore was merely cleaned up). Never apply the same pending archive again
         // during this startup.
@@ -597,6 +599,7 @@ object BackupManager {
                     error
                 )
             }
+        }
         }
     }
 
