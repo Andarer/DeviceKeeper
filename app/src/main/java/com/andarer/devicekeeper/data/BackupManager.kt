@@ -206,7 +206,9 @@ object BackupManager {
                             manifestText = bytes.toString("UTF-8")
                         } else {
                             val target = when {
-                                name == "database/$DATABASE_NAME" -> File(staging, name)
+                                name == "database/$DATABASE_NAME" ||
+                                    name == "database/$DATABASE_NAME-wal" ||
+                                    name == "database/$DATABASE_NAME-shm" -> File(staging, name)
                                 name.startsWith("$PHOTO_DIRECTORY/") -> File(staging, name)
                                 else -> null
                             }
@@ -256,6 +258,13 @@ object BackupManager {
                 sqlite.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
                     require(!cursor.moveToFirst()) { "В базе нарушены связи между записями" }
                 }
+                // Older v2 backups may contain a live WAL sidecar. Validate it through
+                // SQLite, then checkpoint it into the main DB before installing the backup.
+                sqlite.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
+                    require(cursor.moveToFirst() && cursor.getInt(0) == 0) {
+                        "Не удалось объединить журнал WAL с базой резервной копии"
+                    }
+                }
                 val photos = File(staging, PHOTO_DIRECTORY)
                 val newRoot = File(context.filesDir, PHOTO_DIRECTORY).absolutePath
                 // Read rows first, then update after closing each cursor. This avoids
@@ -301,6 +310,16 @@ object BackupManager {
                 }
             } finally {
                 sqlite.close()
+            }
+            // A successful checkpoint makes sidecars unnecessary. Removing them avoids
+            // replaying stale journal state when this database is installed on next launch.
+            listOf(
+                File(dbFile.absolutePath + "-wal"),
+                File(dbFile.absolutePath + "-shm")
+            ).forEach { sidecar ->
+                if (sidecar.exists()) require(sidecar.delete()) {
+                    "Не удалось очистить служебный файл резервной копии: ${sidecar.name}"
+                }
             }
             staged.deleteRecursively()
             require(staging.renameTo(staged)) { "Не удалось подготовить восстановление" }
