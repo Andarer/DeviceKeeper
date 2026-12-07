@@ -368,6 +368,10 @@ object BackupManager {
         val rollback = File(context.filesDir, "restore_rollback")
         val pending = File(context.filesDir, "restore_pending")
         val committed = File(context.filesDir, "RESTORE_COMMITTED")
+        val rolledBack = File(context.filesDir, "RESTORE_ROLLED_BACK")
+        if (committed.isFile && rolledBack.isFile) {
+            throw IllegalStateException("Обнаружены противоречивые маркеры восстановления. Файлы сохранены для ручной проверки.")
+        }
         if (committed.isFile) {
             require(committed.readText() == "DeviceKeeper restore committed") {
                 "Повреждён маркер завершённого восстановления. Файлы сохранены."
@@ -375,6 +379,19 @@ object BackupManager {
             if (rollback.exists()) require(rollback.deleteRecursively()) { "Не удалось очистить завершённый откат" }
             if (pending.exists()) require(pending.deleteRecursively()) { "Не удалось очистить очередь восстановления" }
             require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
+            return true
+        }
+        if (rolledBack.isFile) {
+            require(rolledBack.readText() == "DeviceKeeper restore rolled back") {
+                "Повреждён маркер завершённого отката. Файлы сохранены."
+            }
+            if (rollback.exists()) require(rollback.deleteRecursively()) {
+                "Не удалось очистить резервные файлы завершённого отката"
+            }
+            if (pending.exists()) require(pending.deleteRecursively()) {
+                "Не удалось очистить очередь завершённого отката"
+            }
+            require(rolledBack.delete()) { "Не удалось очистить маркер завершённого отката" }
             return true
         }
         if (!rollback.exists()) return false
@@ -426,10 +443,12 @@ object BackupManager {
                 "Не удалось снять очередь восстановления после аварийного отката"
             }
         }
+        writeSyncedFile(rolledBack, "DeviceKeeper restore rolled back")
         require(rollback.deleteRecursively()) { "Не удалось завершить аварийный откат" }
         if (pending.exists()) {
             require(pending.deleteRecursively()) { "Не удалось очистить очередь неудачного восстановления" }
         }
+        require(rolledBack.delete()) { "Не удалось очистить маркер завершённого отката" }
         return true
     }
     fun applyPendingRestore(context: Context): Result<Boolean> = runCatching {
@@ -518,8 +537,13 @@ object BackupManager {
                 if (movedShm) rollbackComplete = oldShm.renameTo(File(database.absolutePath + "-shm")) && rollbackComplete
                 if (movedPhotos) rollbackComplete = oldPhotos.renameTo(photos) && rollbackComplete
                 if (rollbackComplete) {
-                    rollback.deleteRecursively()
-                    pending.deleteRecursively()
+                    // Persist that the old live state is fully restored before deleting
+                    // rollback copies. A crash during cleanup must never replay a partial rollback.
+                    val rolledBack = File(context.filesDir, "RESTORE_ROLLED_BACK")
+                    writeSyncedFile(rolledBack, "DeviceKeeper restore rolled back")
+                    require(rollback.deleteRecursively()) { "Не удалось очистить резервные файлы после отката" }
+                    require(pending.deleteRecursively()) { "Не удалось очистить очередь после отката" }
+                    require(rolledBack.delete()) { "Не удалось очистить маркер завершённого отката" }
                 } else {
                     File(pending, "RESTORE_PENDING").renameTo(File(pending, "RESTORE_FAILED"))
                 }
