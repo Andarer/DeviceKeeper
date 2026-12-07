@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DeviceDao {
+    @Query("SELECT * FROM devices WHERE id = :deviceId LIMIT 1")
+    suspend fun getDevice(deviceId: Long): DeviceEntity?
+
     @Query("SELECT * FROM devices WHERE isArchived = 0 ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<DeviceEntity>>
 
