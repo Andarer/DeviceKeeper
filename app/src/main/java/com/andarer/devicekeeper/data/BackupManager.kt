@@ -41,6 +41,18 @@ internal fun isSafeRestoreMediaPath(relative: String): Boolean =
         relative.none { it.code == 92 } &&
         relative.split('/').none { it == ".." || it.isBlank() || it == "." }
 
+private fun managedMediaRelativePath(path: String): String? {
+    val localPath = when {
+        path.startsWith("file://") -> Uri.parse(path).path ?: return null
+        path.startsWith("/") -> path
+        path.startsWith("device_photos/") -> return path.removePrefix("device_photos/")
+        else -> return null
+    }
+    val marker = "/device_photos/"
+    val markerIndex = localPath.indexOf(marker)
+    return if (markerIndex >= 0) localPath.substring(markerIndex + marker.length) else null
+}
+
 internal fun parseBackupManifest(text: String): Map<String, String> {
     val lines = text.lineSequence().toList()
     require(lines.firstOrNull() == "DeviceKeeper backup") { "Некорректный манифест резервной копии" }
@@ -303,8 +315,7 @@ object BackupManager {
                     }
                 }
                 devicePhotos.forEach { (id, old) ->
-                    if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
-                        val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
+                    managedMediaRelativePath(old)?.let { relative ->
                         val photoFile = File(photos, relative)
                         val photoRoot = photos.canonicalPath + File.separator
                         require(isSafeRestoreMediaPath(relative) &&
@@ -323,8 +334,7 @@ object BackupManager {
                     }
                 }
                 attachmentFiles.forEach { (id, old) ->
-                    if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
-                        val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
+                    managedMediaRelativePath(old)?.let { relative ->
                         val attachmentFile = File(photos, relative)
                         val photoRoot = photos.canonicalPath + File.separator
                         require(isSafeRestoreMediaPath(relative) &&
