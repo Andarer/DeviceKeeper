@@ -969,7 +969,7 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("DeviceKeeper", style = MaterialTheme.typography.titleLarge)
         Text("Личный менеджер устройств, ремонтов, запчастей и закупок.")
         Text("Резервное копирование", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Экспортирует локальную базу данных и все фотографии/вложения в ZIP-архив. Храните копию отдельно от телефона.",
+        Text("Экспортирует локальную базу данных и все фотографии/вложения в ZIP-архив. Архив не зашифрован: храните его в защищённом месте и не отправляйте посторонним.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(
             onClick = {
