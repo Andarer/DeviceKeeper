@@ -297,13 +297,6 @@ object BackupManager {
                         "В резервной копии ремонт связан с неисправностью другого устройства"
                     }
                 }
-                // Older v2 backups may contain a live WAL sidecar. Validate it through
-                // SQLite, then checkpoint it into the main DB before installing the backup.
-                sqlite.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
-                    require(cursor.moveToFirst() && cursor.getInt(0) == 0) {
-                        "Не удалось объединить журнал WAL с базой резервной копии"
-                    }
-                }
                 val photos = File(staging, PHOTO_DIRECTORY)
                 val newRoot = File(context.filesDir, PHOTO_DIRECTORY).absolutePath
                 // Read rows first, then update after closing each cursor. This avoids
@@ -343,6 +336,14 @@ object BackupManager {
                         }
                         sqlite.execSQL("UPDATE attachments SET fileUri = ? WHERE id = ?",
                             arrayOf("$newRoot/$relative", id))
+                    }
+                }
+                // Older v2 backups may contain a live WAL sidecar. All reads and path
+                // rewrites are complete; checkpoint now so no committed update is lost
+                // when the staging WAL/SHM files are removed below.
+                sqlite.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
+                    require(cursor.moveToFirst() && cursor.getInt(0) == 0) {
+                        "Не удалось объединить журнал WAL с базой резервной копии"
                     }
                 }
             } finally {
