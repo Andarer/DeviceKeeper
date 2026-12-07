@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,7 +18,7 @@ class BackupRestoreRecoveryTest {
         val files = File(root, "files").apply { mkdirs() }
         val databases = File(root, "databases").apply { mkdirs() }
         val context = object : ContextWrapper(base) {
-            override val filesDir: File get() = files
+            override fun getFilesDir(): File = files
             override fun getDatabasePath(name: String): File = File(databases, name)
         }
         return context to root
@@ -44,7 +43,6 @@ class BackupRestoreRecoveryTest {
             val database = context.getDatabasePath("devicekeeper.db")
             val rollback = File(context.filesDir, "restore_rollback")
             val photos = File(context.filesDir, "device_photos")
-
             write(File(rollback, "devicekeeper.db"), "old-db")
             write(File(rollback, "devicekeeper.db-wal"), "old-wal")
             write(File(rollback, "devicekeeper.db-shm"), "old-shm")
@@ -53,8 +51,6 @@ class BackupRestoreRecoveryTest {
             write(File(database.absolutePath + "-wal"), "partial-wal")
             write(File(database.absolutePath + "-shm"), "partial-shm")
             write(File(photos, "photo.jpg"), "new-photo")
-            // The archive was still queued when the previous process crashed.
-            // Recovery must roll back and must not immediately replay this archive.
             write(File(context.filesDir, "restore_pending/database/devicekeeper.db"), "queued-new-db")
             write(File(context.filesDir, "restore_pending/RESTORE_PENDING"), "DeviceKeeper restore v1")
             journal(rollback)
@@ -80,8 +76,6 @@ class BackupRestoreRecoveryTest {
             val database = context.getDatabasePath("devicekeeper.db")
             val rollback = File(context.filesDir, "restore_rollback")
             val photos = File(context.filesDir, "device_photos")
-
-            // Database was already moved back before the previous process stopped.
             write(database, "old-db")
             write(File(rollback, "devicekeeper.db-wal"), "old-wal")
             write(File(database.absolutePath + "-shm"), "old-shm")

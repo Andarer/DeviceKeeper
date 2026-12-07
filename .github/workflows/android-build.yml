@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build debug APK and unit tests
+    name: Build APKs and unit tests
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout
@@ -26,17 +26,48 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Restore persistent APK signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: devicekeeper-debug-signing-v1
+      - name: Create persistent APK signing key when absent
+        shell: bash
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \\
+              -keystore "$HOME/.android/debug.keystore" \\
+              -storepass android -alias androiddebugkey -keypass android \\
+              -keyalg RSA -keysize 2048 -validity 10000 \\
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: Run unit tests and assemble debug APK
-        run: gradle testDebugUnitTest assembleDebug
+      - name: Run unit tests and assemble APKs
+        run: gradle testDebugUnitTest assembleDebug assembleRelease
+      - name: Verify APK signatures
+        shell: bash
+        run: |
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk app/build/outputs/apk/release/app-release.apk; do
+            if [ -f "$apk" ]; then
+              apksigner verify --verbose "$apk"
+            fi
+          done
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: DeviceKeeper-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload optimized APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DeviceKeeper-optimized
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
