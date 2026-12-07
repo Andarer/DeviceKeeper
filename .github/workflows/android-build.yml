@@ -97,7 +97,24 @@ jobs:
           cores: 2
           ram-size: 3072M
           heap-size: 512M
-          disable-animations: true
+          disable-animations: false
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -camera-front none
-          script: gradle connectedDebugAndroidTest
+          script: |
+            adb devices -l
+            adb wait-for-device
+            for attempt in $(seq 1 60); do
+              BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+              if [ "$BOOTED" = "1" ]; then
+                break
+              fi
+              sleep 5
+            done
+            if [ "$BOOTED" != "1" ]; then
+              echo "Android emulator did not finish booting"
+              adb logcat -d -t 500 || true
+              exit 1
+            fi
+            adb shell getprop ro.build.version.release
+            adb shell pm list packages | head -n 20
+            gradle connectedDebugAndroidTest
