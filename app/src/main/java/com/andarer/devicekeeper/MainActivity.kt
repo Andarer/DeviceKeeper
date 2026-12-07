@@ -349,6 +349,7 @@ private fun ChoiceSelector(
 
 @Composable
 private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onArchive: () -> Unit, onRestore: () -> Unit) {
+    val context = LocalContext.current
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -365,7 +366,7 @@ private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onArchive: () -
                 }
             }
             if (device.photoUri.isNotBlank()) {
-                AsyncImage(model = PhotoStorage.resolve(device.photoUri), contentDescription = "Фото ${device.name}",
+                AsyncImage(model = PhotoStorage.resolve(context, device.photoUri), contentDescription = "Фото ${device.name}",
                     modifier = Modifier.fillMaxWidth().height(170.dp))
             }
             Text("${device.category} · ${device.status}", style = MaterialTheme.typography.labelMedium,
@@ -661,8 +662,8 @@ private fun AttachmentList(
         }
         attachments.forEach { attachment ->
             Row(Modifier.fillMaxWidth().clickable {
-                val file = File(attachment.fileUri)
-                if (!file.exists()) {
+                val file = PhotoStorage.resolveManagedMediaFile(context.filesDir, attachment.fileUri)
+                if (file == null || !file.isFile) {
                     Toast.makeText(context, "Файл не найден", Toast.LENGTH_SHORT).show()
                 } else {
                     try {
@@ -679,7 +680,7 @@ private fun AttachmentList(
             }, verticalAlignment = Alignment.CenterVertically) {
                 if (attachment.mimeType.startsWith("image/")) {
                     AsyncImage(
-                        model = PhotoStorage.resolve(attachment.fileUri),
+                        model = PhotoStorage.resolve(context, attachment.fileUri),
                         contentDescription = attachment.fileName,
                         modifier = Modifier.size(64.dp)
                     )
