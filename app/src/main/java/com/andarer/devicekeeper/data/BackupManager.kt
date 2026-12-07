@@ -249,8 +249,8 @@ object BackupManager {
                     require(cursor.moveToFirst() && cursor.getString(0) == "ok") { "База данных повреждена" }
                 }
                 sqlite.rawQuery("PRAGMA user_version", null).use { cursor ->
-                    require(cursor.moveToFirst() && cursor.getInt(0) == 4) {
-                        "Поддерживается восстановление только базы данных схемы v4"
+                    require(cursor.moveToFirst() && cursor.getInt(0) == 5) {
+                        "Поддерживается восстановление только базы данных схемы v5"
                     }
                 }
                 sqlite.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
