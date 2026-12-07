@@ -258,6 +258,15 @@ object BackupManager {
                 sqlite.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
                     require(!cursor.moveToFirst()) { "В базе нарушены связи между записями" }
                 }
+                sqlite.rawQuery(
+                    "SELECT 1 FROM repairs r JOIN issues i ON i.id = r.issueId " +
+                        "WHERE r.deviceId != i.deviceId LIMIT 1",
+                    null
+                ).use { cursor ->
+                    require(!cursor.moveToFirst()) {
+                        "В резервной копии ремонт связан с неисправностью другого устройства"
+                    }
+                }
                 // Older v2 backups may contain a live WAL sidecar. Validate it through
                 // SQLite, then checkpoint it into the main DB before installing the backup.
                 sqlite.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
