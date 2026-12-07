@@ -409,7 +409,7 @@ object BackupManager {
         }
         require(staged.renameTo(pending)) { "Не удалось поставить восстановление в очередь" }
         try {
-            File(pending, "RESTORE_PENDING").writeText("DeviceKeeper restore v1")
+            writeSyncedFile(File(pending, "RESTORE_PENDING"), "DeviceKeeper restore v1")
         } catch (error: Throwable) {
             pending.renameTo(staged)
             throw error
