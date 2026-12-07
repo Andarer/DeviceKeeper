@@ -119,7 +119,8 @@ abstract class DeviceKeeperDatabase : RoomDatabase() {
                     )
                     SELECT r.id, r.deviceId,
                         CASE WHEN r.issueId IS NULL OR EXISTS (
-                            SELECT 1 FROM issues i WHERE i.id = r.issueId
+                            SELECT 1 FROM issues i
+                            WHERE i.id = r.issueId AND i.deviceId = r.deviceId
                         ) THEN r.issueId ELSE NULL END,
                         r.title, r.diagnosis, r.workDescription, r.partsDescription,
                         r.laborCostMinor, r.partsCostMinor, r.currencyCode,
