@@ -14,6 +14,7 @@ class DeviceRepository(private val dao: DeviceDao) {
     fun observeAllDevicesIncludingArchived(): Flow<List<DeviceEntity>> = dao.observeAllIncludingArchived()
     fun searchDevices(query: String): Flow<List<DeviceEntity>> = dao.search(query)
     fun observeArchived(): Flow<List<DeviceEntity>> = dao.observeArchived()
+    fun searchArchived(query: String): Flow<List<DeviceEntity>> = dao.searchArchived(query)
     fun observeCount(): Flow<Int> = dao.observeCount()
     fun observeIssues(): Flow<List<IssueEntity>> = dao.observeIssues()
     fun observeIssuesForDevice(deviceId: Long): Flow<List<IssueEntity>> = dao.observeIssuesForDevice(deviceId)
@@ -46,8 +47,14 @@ class DeviceRepository(private val dao: DeviceDao) {
 
     suspend fun saveRepair(repair: RepairEntity) = BackupCoordinator.mutex.withLock {
         val now = System.currentTimeMillis()
-        if (repair.id == 0L) dao.insertRepair(repair.copy(createdAt = now, updatedAt = now))
-        else dao.updateRepair(repair.copy(updatedAt = now))
+        // A repair may reference only an issue belonging to the same device.
+        // Normalize stale or cross-device references instead of persisting a misleading link.
+        val validIssueId = repair.issueId?.takeIf {
+            dao.getIssueDeviceId(it) == repair.deviceId
+        }
+        val normalized = repair.copy(issueId = validIssueId, updatedAt = now)
+        if (repair.id == 0L) dao.insertRepair(normalized.copy(createdAt = now))
+        else dao.updateRepair(normalized)
     }
 
     suspend fun archive(device: DeviceEntity) =

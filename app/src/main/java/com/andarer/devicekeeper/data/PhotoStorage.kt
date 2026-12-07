@@ -6,13 +6,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.net.URI
 import java.util.UUID
 
 internal fun resolveManagedMediaFile(filesDir: File, path: String): File? {
     if (path.isBlank()) return null
     return runCatching {
         val root = File(filesDir, "device_photos").canonicalFile
-        val candidate = File(path)
+        val candidate = when {
+            path.startsWith("file:") -> File(runCatching { URI(path).path }.getOrNull() ?: return null)
+            path.startsWith("device_photos/") -> File(filesDir, path)
+            else -> File(path)
+        }
         if (!candidate.isAbsolute) return null
         val canonical = candidate.canonicalFile
         if (canonical == root || !canonical.path.startsWith(root.path + File.separator)) null
@@ -56,10 +61,14 @@ object PhotoStorage {
         }
     }
 
-    fun resolve(path: String): Any? {
+    fun resolve(context: Context, path: String): Any? {
         if (path.isBlank()) return null
-        val file = File(path)
-        return if (file.isAbsolute && file.exists()) file else Uri.parse(path)
+        val uri = Uri.parse(path)
+        // Content/resource URIs retain their normal Android resolver behavior.
+        // Absolute filesystem paths are accepted only inside app-managed media storage.
+        if (uri.scheme != null && uri.scheme != "file") return uri
+        val localPath = if (uri.scheme == "file") uri.path ?: return null else path
+        return resolveManagedMediaFile(context.filesDir, localPath)?.takeIf { it.isFile }
     }
 
     suspend fun delete(context: Context, path: String) = withContext(Dispatchers.IO) {
