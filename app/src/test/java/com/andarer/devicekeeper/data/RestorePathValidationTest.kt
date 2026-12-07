@@ -2,6 +2,7 @@ package com.andarer.devicekeeper.data
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
@@ -60,6 +61,24 @@ class RestorePathValidationTest {
     fun rejectsMalformedManifestLines() {
         assertManifestRejected("DeviceKeeper backup\nnot-a-field")
         assertManifestRejected("Wrong header\nformatVersion=2")
+    }
+
+    @Test
+    fun normalizesLegacyManagedMediaPaths() {
+        assertEquals(
+            "nested/photo.jpg",
+            managedMediaRelativePath("/data/user/0/old.app/files/device_photos/nested/photo.jpg")
+        )
+        assertEquals(
+            "nested/photo.jpg",
+            managedMediaRelativePath("file:///data/user/0/old.app/files/device_photos/nested/photo.jpg")
+        )
+        assertEquals(
+            "nested/photo.jpg",
+            managedMediaRelativePath("device_photos/nested/photo.jpg")
+        )
+        assertNull(managedMediaRelativePath("content://provider/document/42"))
+        assertNull(managedMediaRelativePath("/data/user/0/old.app/files/private/photo.jpg"))
     }
 
     @Test
