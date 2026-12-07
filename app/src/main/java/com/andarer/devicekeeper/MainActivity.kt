@@ -899,9 +899,7 @@ private fun RepairEditorDialog(
                     onSave(RepairEntity(
                         id = initial?.id ?: 0,
                         deviceId = deviceId!!,
-                        issueId = issueId?.takeIf { selectedId ->
-                            deviceIssues.any { it.id == selectedId }
-                        },
+                        issueId = issueId,
                         title = title.trim(),
                         diagnosis = diagnosis.trim(),
                         workDescription = work.trim(),
