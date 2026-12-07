@@ -62,6 +62,29 @@ class RestorePathValidationTest {
         assertManifestRejected("Wrong header\nformatVersion=2")
     }
 
+    @Test
+    fun resolvesOnlyFilesInsideManagedMediaDirectory() {
+        val root = File(System.getProperty("java.io.tmpdir"), "devicekeeper-media-${System.nanoTime()}")
+        val filesDir = File(root, "files")
+        val managedDir = File(filesDir, "device_photos")
+        val managedFile = File(managedDir, "photo.jpg")
+        val outsideFile = File(root, "private.txt")
+        try {
+            assertTrue(managedDir.mkdirs())
+            managedFile.writeText("managed")
+            outsideFile.writeText("private")
+
+            assertEquals(managedFile.canonicalFile,
+                resolveManagedMediaFile(filesDir, managedFile.absolutePath))
+            assertEquals(null, resolveManagedMediaFile(filesDir, outsideFile.absolutePath))
+            assertEquals(null,
+                resolveManagedMediaFile(filesDir, File(managedDir, "../private.txt").absolutePath))
+            assertEquals(null, resolveManagedMediaFile(filesDir, "relative/photo.jpg"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun assertManifestRejected(manifest: String) {
         try {
             parseBackupManifest(manifest)
