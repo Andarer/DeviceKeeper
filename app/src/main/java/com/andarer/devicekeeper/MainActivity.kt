@@ -427,7 +427,7 @@ private fun DeviceEditorDialog(
                     Text(if (photoUri.isBlank()) "Добавить фотографию" else "Изменить фотографию")
                 }
                 if (photoUri.isNotBlank()) {
-                    AsyncImage(model = PhotoStorage.resolve(photoUri), contentDescription = "Фото устройства",
+                    AsyncImage(model = PhotoStorage.resolve(context, photoUri), contentDescription = "Фото устройства",
                         modifier = Modifier.fillMaxWidth().height(150.dp))
                     TextButton(onClick = { photoUri = "" }) { Text("Убрать фотографию") }
                 }
