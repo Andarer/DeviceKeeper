@@ -42,6 +42,12 @@ internal fun isSafeRestoreMediaPath(relative: String): Boolean =
         relative.none { it.code == 92 } &&
         relative.split('/').none { it == ".." || it.isBlank() || it == "." }
 
+internal fun isManagedMediaSource(photoDirectory: File, source: File): Boolean = runCatching {
+    val root = photoDirectory.canonicalFile
+    val candidate = source.canonicalFile
+    candidate.isFile && candidate.path.startsWith(root.path + File.separator)
+}.getOrDefault(false)
+
 internal fun managedMediaRelativePath(path: String): String? {
     val localPath = when {
         path.startsWith("file:") -> runCatching { URI(path).path }.getOrNull() ?: return null
@@ -145,6 +151,10 @@ object BackupManager {
                         ?.walkTopDown()?.filter { it.isFile }?.toList().orEmpty()
                     photoCount = photoFiles.size
                     photoFiles.forEach { source ->
+                        // Do not follow a file symlink outside app-managed storage into a backup.
+                        require(isManagedMediaSource(photoDirectory, source)) {
+                            "Обнаружен файл вложения за пределами защищённого каталога"
+                        }
                         val relative = source.relativeTo(photoDirectory)
                         val target = File(snapshot, "$PHOTO_DIRECTORY/${relative.path}")
                         target.parentFile?.mkdirs()
