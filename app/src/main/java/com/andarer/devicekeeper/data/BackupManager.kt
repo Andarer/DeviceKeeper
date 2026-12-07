@@ -419,11 +419,15 @@ object BackupManager {
 
     private fun writeSyncedFile(file: File, content: String) {
         val temporary = File(file.parentFile, file.name + ".tmp")
-        FileOutputStream(temporary).use { stream ->
-            stream.write(content.toByteArray(Charsets.UTF_8))
-            stream.fd.sync()
+        try {
+            FileOutputStream(temporary).use { stream ->
+                stream.write(content.toByteArray(Charsets.UTF_8))
+                stream.fd.sync()
+            }
+            require(temporary.renameTo(file)) { "Не удалось сохранить журнал восстановления" }
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
-        require(temporary.renameTo(file)) { "Не удалось сохранить журнал восстановления" }
     }
 
     private fun recoverInterruptedRestore(context: Context): Boolean {
