@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
 
 class DeviceRepository(private val dao: DeviceDao) {
     fun observeDevices(): Flow<List<DeviceEntity>> = dao.observeAll()
+    suspend fun getDevice(id: Long): DeviceEntity? = dao.getDevice(id)
     fun observeAllDevicesIncludingArchived(): Flow<List<DeviceEntity>> = dao.observeAllIncludingArchived()
     fun searchDevices(query: String): Flow<List<DeviceEntity>> = dao.search(query)
     fun observeArchived(): Flow<List<DeviceEntity>> = dao.observeArchived()
