@@ -103,18 +103,5 @@ jobs:
           script: |
             adb devices -l
             adb wait-for-device
-            for attempt in $(seq 1 60); do
-              BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
-              if [ "$BOOTED" = "1" ]; then
-                break
-              fi
-              sleep 5
-            done
-            if [ "$BOOTED" != "1" ]; then
-              echo "Android emulator did not finish booting"
-              adb logcat -d -t 500 || true
-              exit 1
-            fi
-            adb shell getprop ro.build.version.release
-            adb shell pm list packages | head -n 20
+            adb shell getprop sys.boot_completed
             gradle connectedDebugAndroidTest
