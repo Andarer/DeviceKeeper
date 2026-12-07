@@ -15,12 +15,14 @@ import com.andarer.devicekeeper.data.local.DeviceKeeperDatabase
 import com.andarer.devicekeeper.data.local.IssueEntity
 import com.andarer.devicekeeper.data.local.RepairEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DevicesViewModel(application: Application) : AndroidViewModel(application) {
@@ -96,12 +98,20 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
     fun addAttachment(context: Context, uri: Uri, ownerType: String, ownerId: Long) = launchSafely {
         var importedPath: String? = null
         try {
-            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                ?.use { cursor ->
+            val (name, mime) = withContext(Dispatchers.IO) {
+                val displayName = context.contentResolver.query(
+                    uri,
+                    arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
                     val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
                 }.orEmpty()
-            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                val contentType = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                displayName to contentType
+            }
             importedPath = PhotoStorage.import(context, uri)
             repository.saveAttachment(AttachmentEntity(
                 ownerType = ownerType, ownerId = ownerId, fileUri = importedPath,
