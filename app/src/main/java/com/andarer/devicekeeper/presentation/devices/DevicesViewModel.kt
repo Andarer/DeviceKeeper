@@ -14,6 +14,7 @@ import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.data.local.DeviceKeeperDatabase
 import com.andarer.devicekeeper.data.local.IssueEntity
 import com.andarer.devicekeeper.data.local.RepairEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -61,56 +62,64 @@ class DevicesViewModel(application: Application) : AndroidViewModel(application)
     fun setQuery(value: String) { query.value = value }
     fun showArchived(value: Boolean) { showArchived.value = value }
 
-    fun save(device: DeviceEntity) {
+    private fun launchSafely(action: suspend () -> Unit) {
         viewModelScope.launch {
-            val previousPhoto = if (device.id == 0L) null else repository.getDevice(device.id)?.photoUri
-            repository.save(device)
-            if (!previousPhoto.isNullOrBlank() && previousPhoto != device.photoUri) {
-                PhotoStorage.delete(getApplication<Application>(), previousPhoto)
-            }
-        }
-    }
-    fun saveIssue(issue: IssueEntity) {
-        viewModelScope.launch { repository.saveIssue(issue) }
-    }
-    fun setIssueStatus(issueId: Long, status: String) {
-        viewModelScope.launch { repository.setIssueStatus(issueId, status) }
-    }
-    fun saveRepair(repair: RepairEntity) {
-        viewModelScope.launch { repository.saveRepair(repair) }
-    }
-    fun addAttachment(context: Context, uri: Uri, ownerType: String, ownerId: Long) {
-        viewModelScope.launch {
-            var importedPath: String? = null
             try {
-                val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { cursor ->
-                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
-                    }.orEmpty()
-                val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-                importedPath = PhotoStorage.import(context, uri)
-                repository.saveAttachment(AttachmentEntity(
-                    ownerType = ownerType, ownerId = ownerId, fileUri = importedPath,
-                    mimeType = mime, fileName = name.ifBlank { "Вложение" }
-                ))
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (error: Exception) {
-                importedPath?.let { PhotoStorage.delete(context, it) }
-                Toast.makeText(context, "Не удалось добавить вложение", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    getApplication<Application>(),
+                    error.localizedMessage ?: "Не удалось выполнить операцию",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
-    fun deleteAttachment(id: Long) {
-        viewModelScope.launch {
-            val attachment = repository.getAttachment(id) ?: return@launch
-            repository.deleteAttachment(id)
-            PhotoStorage.delete(getApplication<Application>(), attachment.fileUri)
+
+    fun save(device: DeviceEntity) = launchSafely {
+        val previousPhoto = if (device.id == 0L) null else repository.getDevice(device.id)?.photoUri
+        repository.save(device)
+        if (!previousPhoto.isNullOrBlank() && previousPhoto != device.photoUri) {
+            PhotoStorage.delete(getApplication<Application>(), previousPhoto)
         }
     }
-    fun archive(device: DeviceEntity) {
-        viewModelScope.launch { repository.archive(device) }
+
+    fun saveIssue(issue: IssueEntity) = launchSafely { repository.saveIssue(issue) }
+
+    fun setIssueStatus(issueId: Long, status: String) =
+        launchSafely { repository.setIssueStatus(issueId, status) }
+
+    fun saveRepair(repair: RepairEntity) = launchSafely { repository.saveRepair(repair) }
+
+    fun addAttachment(context: Context, uri: Uri, ownerType: String, ownerId: Long) = launchSafely {
+        var importedPath: String? = null
+        try {
+            val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (cursor.moveToFirst() && index >= 0) cursor.getString(index) else null
+                }.orEmpty()
+            val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            importedPath = PhotoStorage.import(context, uri)
+            repository.saveAttachment(AttachmentEntity(
+                ownerType = ownerType, ownerId = ownerId, fileUri = importedPath,
+                mimeType = mime, fileName = name.ifBlank { "Вложение" }
+            ))
+        } catch (error: Exception) {
+            importedPath?.let { PhotoStorage.delete(context, it) }
+            throw error
+        }
     }
-    fun restore(device: DeviceEntity) {
-        viewModelScope.launch { repository.restore(device) }
+
+    fun deleteAttachment(id: Long) = launchSafely {
+        val attachment = repository.getAttachment(id) ?: return@launchSafely
+        repository.deleteAttachment(id)
+        PhotoStorage.delete(getApplication<Application>(), attachment.fileUri)
     }
+
+    fun archive(device: DeviceEntity) = launchSafely { repository.archive(device) }
+
+    fun restore(device: DeviceEntity) = launchSafely { repository.restore(device) }
 }
