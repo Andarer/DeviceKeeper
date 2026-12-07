@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
 import java.io.File
+import java.net.URI
 import java.util.UUID
 
 internal fun resolveManagedMediaFile(filesDir: File, path: String): File? {
@@ -13,7 +14,7 @@ internal fun resolveManagedMediaFile(filesDir: File, path: String): File? {
     return runCatching {
         val root = File(filesDir, "device_photos").canonicalFile
         val candidate = when {
-            path.startsWith("file://") -> File(Uri.parse(path).path ?: return null)
+            path.startsWith("file://") -> File(runCatching { URI(path).path }.getOrNull() ?: return null)
             path.startsWith("device_photos/") -> File(filesDir, path)
             else -> File(path)
         }
