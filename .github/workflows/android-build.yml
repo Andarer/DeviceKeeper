@@ -103,17 +103,6 @@ jobs:
           script: |
             adb devices -l
             adb wait-for-device
-            # Cold boots on hosted Linux runners can report device-connected before
-            # Android properties are responsive. Wait for a stable SDK + boot state.
-            for attempt in $(seq 1 30); do
-              api_level="$(adb shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true)"
-              boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$api_level" = "30" ] && [ "$boot_completed" = "1" ]; then
-                break
-              fi
-              echo "Waiting for Android emulator readiness ($attempt/30): api=$api_level boot=$boot_completed"
-              sleep 5
-            done
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "30"
             test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
             adb shell settings put global window_animation_scale 0
