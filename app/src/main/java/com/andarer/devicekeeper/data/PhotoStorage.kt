@@ -21,15 +21,33 @@ internal fun resolveManagedMediaFile(filesDir: File, path: String): File? {
 }
 
 object PhotoStorage {
+    private const val MAX_IMPORT_BYTES = 100L * 1024L * 1024L
+
     suspend fun import(context: Context, source: Uri): String = withContext(Dispatchers.IO) {
         BackupCoordinator.mutex.withLock {
-            val directory = File(context.filesDir, "device_photos").apply { mkdirs() }
+            val directory = File(context.filesDir, "device_photos")
+            require(directory.isDirectory || directory.mkdirs()) { "Не удалось создать каталог вложений" }
             val target = File(directory, UUID.randomUUID().toString() + ".img")
             try {
                 val input = requireNotNull(context.contentResolver.openInputStream(source)) {
                     "Не удалось прочитать выбранный файл"
                 }
-                input.use { stream -> target.outputStream().use { output -> stream.copyTo(output) } }
+                input.use { stream ->
+                    target.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                        var total = 0L
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= MAX_IMPORT_BYTES) {
+                                "Файл слишком большой. Максимальный размер вложения — 100 МБ"
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        require(total > 0L) { "Выбранный файл пуст" }
+                    }
+                }
                 target.absolutePath
             } catch (error: Exception) {
                 target.delete()
