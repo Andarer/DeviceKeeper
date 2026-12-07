@@ -436,6 +436,9 @@ private fun DeviceEditorDialog(
         },
         confirmButton = {
             Button(onClick = {
+                stagedPhotoUri?.takeIf { it != photoUri }?.let { staged ->
+                    scope.launch { PhotoStorage.delete(context, staged) }
+                }
                 onSave(DeviceEntity(
                     id = initial?.id ?: 0,
                     name = name.trim(),
