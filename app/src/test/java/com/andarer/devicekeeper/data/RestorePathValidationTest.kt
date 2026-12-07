@@ -82,6 +82,27 @@ class RestorePathValidationTest {
     }
 
     @Test
+    fun backupRejectsMediaSymlinksThatEscapeManagedDirectory() {
+        val root = File(System.getProperty("java.io.tmpdir"), "devicekeeper-symlink-${System.nanoTime()}")
+        val managedDir = File(root, "device_photos")
+        val outsideFile = File(root, "private.txt")
+        val link = File(managedDir, "linked.txt")
+        try {
+            assertTrue(managedDir.mkdirs())
+            outsideFile.writeText("private")
+            val created = runCatching {
+                java.nio.file.Files.createSymbolicLink(link.toPath(), outsideFile.toPath())
+            }.isSuccess
+            org.junit.Assume.assumeTrue("Symbolic links are unavailable on this runner", created)
+            assertFalse(isManagedMediaSource(managedDir, link))
+            val normalFile = File(managedDir, "ordinary.txt").apply { writeText("safe") }
+            assertTrue(isManagedMediaSource(managedDir, normalFile))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun resolvesOnlyFilesInsideManagedMediaDirectory() {
         val root = File(System.getProperty("java.io.tmpdir"), "devicekeeper-media-${System.nanoTime()}")
         val filesDir = File(root, "files")
