@@ -190,8 +190,12 @@ object BackupManager {
         runCatching {
             val staging = File(context.filesDir, "restore_importing")
             val staged = File(context.filesDir, "restore_staged")
-            staging.deleteRecursively()
-            staging.mkdirs()
+            if (staging.exists()) require(staging.deleteRecursively()) {
+                "Не удалось очистить предыдущую незавершённую проверку архива"
+            }
+            require(staging.mkdirs() || staging.isDirectory) {
+                "Не удалось создать временный каталог проверки архива"
+            }
             val seen = linkedSetOf<String>()
             val hashes = linkedMapOf<String, String>()
             var manifestText: String? = null
@@ -361,7 +365,9 @@ object BackupManager {
                 validationDb.close()
                 context.deleteDatabase(validationName)
             }
-            staged.deleteRecursively()
+            if (staged.exists()) require(staged.deleteRecursively()) {
+                "Не удалось удалить предыдущую проверенную копию"
+            }
             require(staging.renameTo(staged)) { "Не удалось подготовить восстановление" }
             hashes.size
         }.onFailure {
