@@ -12,8 +12,13 @@ import androidx.room.PrimaryKey
         parentColumns = ["id"],
         childColumns = ["deviceId"],
         onDelete = ForeignKey.RESTRICT
+    ), ForeignKey(
+        entity = IssueEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["issueId"],
+        onDelete = ForeignKey.SET_NULL
     )],
-    indices = [Index("deviceId"), Index("issueId"), Index("performedAt")]
+    indices = [Index("deviceId"), Index("issueId"), Index("performedAt") ]
 )
 data class RepairEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
