@@ -1027,6 +1027,6 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("Copyright © 2026 Andarer")
         Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
             style = MaterialTheme.typography.bodySmall)
-        Text("Версия 0.3.6", style = MaterialTheme.typography.labelMedium)
+        Text("Версия 0.3.7", style = MaterialTheme.typography.labelMedium)
     }
 }
