@@ -103,21 +103,43 @@ jobs:
           # Keep emulator memory below the hosted runner's RAM ceiling so
           # PackageManager does not get killed while Gradle installs the APK.
           cores: 2
-          ram-size: 2048M
-          heap-size: 512M
+          ram-size: 3072M
+          heap-size: 768M
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -no-metrics -camera-back none -camera-front none
           script: |
+            set -euo pipefail
             adb devices -l
             adb wait-for-device
-            test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "30"
-            test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-            # The boot property can become 1 before PackageManager is registered.
-            # Wait for the package service before Gradle attempts to install the APK.
-            timeout 180 sh -c 'until adb shell cmd package list packages 2>&1 | grep -q "^package:"; do sleep 3; done'
-            adb shell cmd package list packages | grep -q "^package:"
-            adb shell settings put global window_animation_scale 0
-            adb shell settings put global transition_animation_scale 0
-            adb shell settings put global animator_duration_scale 0
+
+            # Hosted emulators can briefly drop their ADB transport during startup.
+            retry_adb_shell() {
+              local attempt=1
+              while [ "$attempt" -le 12 ]; do
+                if adb shell "$@"; then return 0; fi
+                adb reconnect offline || true
+                sleep 5
+                attempt=$((attempt + 1))
+              done
+              echo "ADB shell command failed after retries: $*" >&2
+              adb devices -l || true
+              adb logcat -d -t 3000 || true
+              return 1
+            }
+
+            test "$(retry_adb_shell getprop ro.build.version.sdk | tr -d '\r')" = "30"
+            test "$(retry_adb_shell getprop sys.boot_completed | tr -d '\r')" = "1"
+
+            package_ready=0
+            for attempt in $(seq 1 60); do
+              if retry_adb_shell cmd package list packages 2>/dev/null | grep -q "^package:"; then
+                package_ready=1
+                break
+              fi
+              sleep 3
+            done
+            test "$package_ready" = "1"
+
+            retry_adb_shell sh -c 'settings put global window_animation_scale 0 && settings put global transition_animation_scale 0 && settings put global animator_duration_scale 0'
             gradle connectedDebugAndroidTest --no-daemon --stacktrace
