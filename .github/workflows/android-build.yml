@@ -133,7 +133,7 @@ jobs:
 
             package_ready=0
             for attempt in $(seq 1 60); do
-              if retry_adb_shell cmd package list packages 2>/dev/null | grep -q "^package:"; then
+              if adb shell cmd package list packages 2>/dev/null | grep -q "^package:"; then
                 package_ready=1
                 break
               fi
