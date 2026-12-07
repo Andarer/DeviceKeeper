@@ -80,6 +80,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import com.andarer.devicekeeper.data.BackupManager
 import com.andarer.devicekeeper.data.PhotoStorage
+import com.andarer.devicekeeper.data.resolveManagedMediaFile
 import com.andarer.devicekeeper.data.local.AttachmentEntity
 import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.data.local.IssueEntity
