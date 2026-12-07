@@ -473,8 +473,11 @@ object BackupManager {
             } else photos.mkdirs()
             val committed = File(context.filesDir, "RESTORE_COMMITTED")
             writeSyncedFile(committed, "DeviceKeeper restore committed")
-            rollback.deleteRecursively()
-            pending.deleteRecursively()
+            // Keep the durable commit marker until both cleanup steps are confirmed.
+            // If cleanup is interrupted, the next launch must finish cleanup, never roll back
+            // a database that has already crossed the commit point.
+            require(rollback.deleteRecursively()) { "Не удалось удалить резервные копии после завершения восстановления" }
+            require(pending.deleteRecursively()) { "Не удалось очистить очередь завершённого восстановления" }
             require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
             true
         } catch (error: Throwable) {
