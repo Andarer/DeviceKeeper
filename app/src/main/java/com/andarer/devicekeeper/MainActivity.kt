@@ -91,16 +91,46 @@ import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        BackupManager.applyPendingRestore(this).onFailure { error ->
-            Toast.makeText(this, "Не удалось применить резервную копию: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
-        }
+        val restoreError = BackupManager.applyPendingRestore(this).exceptionOrNull()
         setContent {
             DeviceKeeperTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    DeviceKeeperApp()
+                    if (restoreError != null) {
+                        RestoreRecoveryBlockedScreen(
+                            message = restoreError.localizedMessage ?: "Неизвестная ошибка восстановления",
+                            onRetry = { recreate() }
+                        )
+                    } else {
+                        DeviceKeeperApp()
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RestoreRecoveryBlockedScreen(message: String, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Filled.Info, contentDescription = null,
+            tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("Восстановление не завершено", style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Приложение временно заблокировало доступ к базе, чтобы не повредить данные. " +
+                "Не очищай данные приложения и не удаляй его до завершения восстановления.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onRetry) { Text("Повторить проверку") }
     }
 }
 
