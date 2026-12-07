@@ -41,7 +41,7 @@ internal fun isSafeRestoreMediaPath(relative: String): Boolean =
         relative.none { it.code == 92 } &&
         relative.split('/').none { it == ".." || it.isBlank() || it == "." }
 
-private fun managedMediaRelativePath(path: String): String? {
+internal fun managedMediaRelativePath(path: String): String? {
     val localPath = when {
         path.startsWith("file://") -> Uri.parse(path).path ?: return null
         path.startsWith("/") -> path
