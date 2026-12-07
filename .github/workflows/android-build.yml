@@ -105,6 +105,10 @@ jobs:
             adb wait-for-device
             test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "30"
             test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+            # The boot property can become 1 before PackageManager is registered.
+            # Wait for the package service before Gradle attempts to install the APK.
+            timeout 180 sh -c 'until adb shell cmd package list packages >/dev/null 2>&1; do sleep 3; done'
+            adb shell cmd package list packages >/dev/null
             adb shell settings put global window_animation_scale 0
             adb shell settings put global transition_animation_scale 0
             adb shell settings put global animator_duration_scale 0
