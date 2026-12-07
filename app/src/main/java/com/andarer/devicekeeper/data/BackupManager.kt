@@ -3,6 +3,8 @@ package com.andarer.devicekeeper.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import androidx.room.Room
+import com.andarer.devicekeeper.data.local.DeviceKeeperDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -329,6 +331,23 @@ object BackupManager {
                 if (sidecar.exists()) require(sidecar.delete()) {
                     "Не удалось очистить служебный файл резервной копии: ${sidecar.name}"
                 }
+            }
+
+            // SQLite integrity checks do not verify Room's generated table/index schema.
+            // Open a disposable Room copy before accepting the archive, so a schema mismatch
+            // cannot replace the user's live database and fail only on the next app launch.
+            val validationName = "devicekeeper_restore_validation.db"
+            context.deleteDatabase(validationName)
+            val validationDb = Room.databaseBuilder(
+                context,
+                DeviceKeeperDatabase::class.java,
+                validationName
+            ).createFromFile(dbFile).build()
+            try {
+                validationDb.openHelper.writableDatabase
+            } finally {
+                validationDb.close()
+                context.deleteDatabase(validationName)
             }
             staged.deleteRecursively()
             require(staging.renameTo(staged)) { "Не удалось подготовить восстановление" }
