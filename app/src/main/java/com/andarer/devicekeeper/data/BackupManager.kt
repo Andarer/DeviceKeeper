@@ -81,6 +81,8 @@ internal fun validateBackupManifest(fields: Map<String, String>, hashes: Map<Str
 object BackupManager {
     private const val DATABASE_NAME = "devicekeeper.db"
     private const val PHOTO_DIRECTORY = "device_photos"
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
+    private const val MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512L * 1024L * 1024L
 
     suspend fun export(context: Context, destination: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
@@ -137,6 +139,15 @@ object BackupManager {
                     }
                 }
 
+            require(filesToArchive.size + 1 <= MAX_ARCHIVE_ENTRIES) {
+                "В резервной копии слишком много файлов для последующего восстановления"
+            }
+            val uncompressedBytes = filesToArchive.fold(0L) { total, item ->
+                Math.addExact(total, item.second.length())
+            }
+            require(uncompressedBytes <= MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+                "Резервная копия превышает поддерживаемый размер 512 МБ"
+            }
             val output = requireNotNull(context.contentResolver.openOutputStream(destination, "wt")) {
                 "Не удалось создать файл резервной копии"
             }
@@ -190,7 +201,7 @@ object BackupManager {
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         count++
-                        require(count <= 10000) { "В архиве слишком много файлов" }
+                        require(count <= MAX_ARCHIVE_ENTRIES) { "В архиве слишком много файлов" }
                         val name = entry.name
                         require(!entry.isDirectory && isSafeRestoreEntryName(name)) {
                             "Небезопасный путь или неизвестный элемент архива: $name"
@@ -227,7 +238,7 @@ object BackupManager {
                                     val n = zip.read(buffer)
                                     if (n < 0) break
                                     totalBytes += n
-                                    require(totalBytes <= 512L * 1024L * 1024L) { "Архив превышает 512 МБ" }
+                                    require(totalBytes <= MAX_ARCHIVE_UNCOMPRESSED_BYTES) { "Архив превышает 512 МБ" }
                                     digest.update(buffer, 0, n)
                                     output?.write(buffer, 0, n)
                                 }
