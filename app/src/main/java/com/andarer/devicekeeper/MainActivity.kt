@@ -44,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -61,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,7 +79,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.andarer.devicekeeper.data.BackupManager
 import com.andarer.devicekeeper.data.PhotoStorage
 import com.andarer.devicekeeper.data.resolveManagedMediaFile
@@ -91,21 +95,43 @@ import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val restoreError = BackupManager.applyPendingRestore(this).exceptionOrNull()
         setContent {
+            var restoreChecked by remember { mutableStateOf(false) }
+            var restoreError by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(Unit) {
+                val result = withContext(Dispatchers.IO) {
+                    BackupManager.applyPendingRestore(this@MainActivity)
+                }
+                restoreError = result.exceptionOrNull()?.localizedMessage
+                    ?: if (result.isFailure) "Неизвестная ошибка восстановления" else null
+                restoreChecked = true
+            }
             DeviceKeeperTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    if (restoreError != null) {
-                        RestoreRecoveryBlockedScreen(
-                            message = restoreError.localizedMessage ?: "Неизвестная ошибка восстановления",
+                    when {
+                        !restoreChecked -> RestoreCheckingScreen()
+                        restoreError != null -> RestoreRecoveryBlockedScreen(
+                            message = restoreError ?: "Неизвестная ошибка восстановления",
                             onRetry = { recreate() }
                         )
-                    } else {
-                        DeviceKeeperApp()
+                        else -> DeviceKeeperApp()
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RestoreCheckingScreen() {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator()
+        Spacer(Modifier.height(16.dp))
+        Text("Проверяем состояние резервного восстановления…")
     }
 }
 
