@@ -14,12 +14,14 @@ import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.data.local.DeviceKeeperDatabase
 import com.andarer.devicekeeper.data.local.IssueEntity
 import com.andarer.devicekeeper.data.local.RepairEntity
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DevicesViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = DeviceRepository(
         DeviceKeeperDatabase.getInstance(application).deviceDao()
