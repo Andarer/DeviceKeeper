@@ -364,17 +364,25 @@ object BackupManager {
             // Open a disposable Room copy before accepting the archive, so a schema mismatch
             // cannot replace the user's live database and fail only on the next app launch.
             val validationName = "devicekeeper_restore_validation.db"
-            context.deleteDatabase(validationName)
-            val validationDb = Room.databaseBuilder(
-                context,
-                DeviceKeeperDatabase::class.java,
-                validationName
-            ).createFromFile(dbFile).build()
+            val validationFile = context.getDatabasePath(validationName)
+            if (validationFile.exists()) require(context.deleteDatabase(validationName)) {
+                "Не удалось очистить предыдущую временную проверку схемы"
+            }
             try {
-                validationDb.openHelper.writableDatabase
+                val validationDb = Room.databaseBuilder(
+                    context,
+                    DeviceKeeperDatabase::class.java,
+                    validationName
+                ).createFromFile(dbFile).build()
+                try {
+                    validationDb.openHelper.writableDatabase
+                } finally {
+                    validationDb.close()
+                }
             } finally {
-                validationDb.close()
-                context.deleteDatabase(validationName)
+                if (validationFile.exists()) require(context.deleteDatabase(validationName)) {
+                    "Не удалось удалить временную копию проверки схемы"
+                }
             }
             if (staged.exists()) require(staged.deleteRecursively()) {
                 "Не удалось удалить предыдущую проверенную копию"
