@@ -237,7 +237,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SummaryCard("Записи о ремонте", repairCount.toString(), Icons.Filled.Build, Modifier.weight(1f))
-            SummaryCard("В корзине", "0", Icons.Filled.ShoppingCart, Modifier.weight(1f))
+            SummaryCard("Корзина", "—", Icons.Filled.ShoppingCart, Modifier.weight(1f))
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(18.dp)) {
