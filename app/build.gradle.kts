@@ -11,8 +11,8 @@ android {
         applicationId = "com.andarer.devicekeeper"
         minSdk = 24
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.3.5"
+        versionCode = 12
+        versionName = "0.3.7"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {

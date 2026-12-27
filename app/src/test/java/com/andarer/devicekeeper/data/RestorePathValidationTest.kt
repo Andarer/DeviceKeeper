@@ -2,6 +2,7 @@ package com.andarer.devicekeeper.data
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
 import org.junit.Test
@@ -60,6 +61,73 @@ class RestorePathValidationTest {
     fun rejectsMalformedManifestLines() {
         assertManifestRejected("DeviceKeeper backup\nnot-a-field")
         assertManifestRejected("Wrong header\nformatVersion=2")
+    }
+
+    @Test
+    fun normalizesLegacyManagedMediaPaths() {
+        assertEquals(
+            "nested/photo.jpg",
+            managedMediaRelativePath("/data/user/0/old.app/files/device_photos/nested/photo.jpg")
+        )
+        assertEquals(
+            "nested/photo.jpg",
+            managedMediaRelativePath("file:///data/user/0/old.app/files/device_photos/nested/photo.jpg")
+        )
+        assertEquals(
+            "nested/photo.jpg",
+            managedMediaRelativePath("device_photos/nested/photo.jpg")
+        )
+        assertNull(managedMediaRelativePath("content://provider/document/42"))
+        assertNull(managedMediaRelativePath("/data/user/0/old.app/files/private/photo.jpg"))
+    }
+
+    @Test
+    fun backupRejectsMediaSymlinksThatEscapeManagedDirectory() {
+        val root = File(System.getProperty("java.io.tmpdir"), "devicekeeper-symlink-${System.nanoTime()}")
+        val managedDir = File(root, "device_photos")
+        val outsideFile = File(root, "private.txt")
+        val link = File(managedDir, "linked.txt")
+        try {
+            assertTrue(managedDir.mkdirs())
+            outsideFile.writeText("private")
+            val created = runCatching {
+                java.nio.file.Files.createSymbolicLink(link.toPath(), outsideFile.toPath())
+            }.isSuccess
+            org.junit.Assume.assumeTrue("Symbolic links are unavailable on this runner", created)
+            assertFalse(isManagedMediaSource(managedDir, link))
+            val normalFile = File(managedDir, "ordinary.txt").apply { writeText("safe") }
+            assertTrue(isManagedMediaSource(managedDir, normalFile))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resolvesOnlyFilesInsideManagedMediaDirectory() {
+        val root = File(System.getProperty("java.io.tmpdir"), "devicekeeper-media-${System.nanoTime()}")
+        val filesDir = File(root, "files")
+        val managedDir = File(filesDir, "device_photos")
+        val managedFile = File(managedDir, "photo.jpg")
+        val outsideFile = File(root, "private.txt")
+        try {
+            assertTrue(managedDir.mkdirs())
+            managedFile.writeText("managed")
+            outsideFile.writeText("private")
+
+            assertEquals(managedFile.canonicalFile,
+                resolveManagedMediaFile(filesDir, managedFile.absolutePath))
+            assertEquals(managedFile.canonicalFile,
+                resolveManagedMediaFile(filesDir, "device_photos/photo.jpg"))
+            assertEquals(managedFile.canonicalFile,
+                resolveManagedMediaFile(filesDir, "file://${managedFile.absolutePath}"))
+            assertEquals(null, resolveManagedMediaFile(filesDir, outsideFile.absolutePath))
+            assertEquals(null, resolveManagedMediaFile(filesDir, "file://${outsideFile.absolutePath}"))
+            assertEquals(null,
+                resolveManagedMediaFile(filesDir, File(managedDir, "../private.txt").absolutePath))
+            assertEquals(null, resolveManagedMediaFile(filesDir, "relative/photo.jpg"))
+        } finally {
+            root.deleteRecursively()
+        }
     }
 
     private fun assertManifestRejected(manifest: String) {

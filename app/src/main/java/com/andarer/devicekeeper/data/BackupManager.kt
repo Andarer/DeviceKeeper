@@ -3,6 +3,8 @@ package com.andarer.devicekeeper.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import androidx.room.Room
+import com.andarer.devicekeeper.data.local.DeviceKeeperDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
@@ -10,6 +12,7 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.net.URI
 import java.util.zip.ZipInputStream
 import java.security.DigestInputStream
 import java.security.MessageDigest
@@ -38,6 +41,24 @@ internal fun isSafeRestoreMediaPath(relative: String): Boolean =
         !relative.startsWith("/") &&
         relative.none { it.code == 92 } &&
         relative.split('/').none { it == ".." || it.isBlank() || it == "." }
+
+internal fun isManagedMediaSource(photoDirectory: File, source: File): Boolean = runCatching {
+    val root = photoDirectory.canonicalFile
+    val candidate = source.canonicalFile
+    candidate.isFile && candidate.path.startsWith(root.path + File.separator)
+}.getOrDefault(false)
+
+internal fun managedMediaRelativePath(path: String): String? {
+    val localPath = when {
+        path.startsWith("file:") -> runCatching { URI(path).path }.getOrNull() ?: return null
+        path.startsWith("/") -> path
+        path.startsWith("device_photos/") -> return path.removePrefix("device_photos/")
+        else -> return null
+    }
+    val marker = "/device_photos/"
+    val markerIndex = localPath.indexOf(marker)
+    return if (markerIndex >= 0) localPath.substring(markerIndex + marker.length) else null
+}
 
 internal fun parseBackupManifest(text: String): Map<String, String> {
     val lines = text.lineSequence().toList()
@@ -77,8 +98,11 @@ internal fun validateBackupManifest(fields: Map<String, String>, hashes: Map<Str
 }
 
 object BackupManager {
+    private val restoreLock = Any()
     private const val DATABASE_NAME = "devicekeeper.db"
     private const val PHOTO_DIRECTORY = "device_photos"
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
+    private const val MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512L * 1024L * 1024L
 
     suspend fun export(context: Context, destination: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
@@ -127,6 +151,10 @@ object BackupManager {
                         ?.walkTopDown()?.filter { it.isFile }?.toList().orEmpty()
                     photoCount = photoFiles.size
                     photoFiles.forEach { source ->
+                        // Do not follow a file symlink outside app-managed storage into a backup.
+                        require(isManagedMediaSource(photoDirectory, source)) {
+                            "Обнаружен файл вложения за пределами защищённого каталога"
+                        }
                         val relative = source.relativeTo(photoDirectory)
                         val target = File(snapshot, "$PHOTO_DIRECTORY/${relative.path}")
                         target.parentFile?.mkdirs()
@@ -135,6 +163,15 @@ object BackupManager {
                     }
                 }
 
+            require(filesToArchive.size + 1 <= MAX_ARCHIVE_ENTRIES) {
+                "В резервной копии слишком много файлов для последующего восстановления"
+            }
+            val uncompressedBytes = filesToArchive.fold(0L) { total, item ->
+                Math.addExact(total, item.second.length())
+            }
+            require(uncompressedBytes <= MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+                "Резервная копия превышает поддерживаемый размер 512 МБ"
+            }
             val output = requireNotNull(context.contentResolver.openOutputStream(destination, "wt")) {
                 "Не удалось создать файл резервной копии"
             }
@@ -176,8 +213,12 @@ object BackupManager {
         runCatching {
             val staging = File(context.filesDir, "restore_importing")
             val staged = File(context.filesDir, "restore_staged")
-            staging.deleteRecursively()
-            staging.mkdirs()
+            if (staging.exists()) require(staging.deleteRecursively()) {
+                "Не удалось очистить предыдущую незавершённую проверку архива"
+            }
+            require(staging.mkdirs() || staging.isDirectory) {
+                "Не удалось создать временный каталог проверки архива"
+            }
             val seen = linkedSetOf<String>()
             val hashes = linkedMapOf<String, String>()
             var manifestText: String? = null
@@ -188,7 +229,7 @@ object BackupManager {
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         count++
-                        require(count <= 10000) { "В архиве слишком много файлов" }
+                        require(count <= MAX_ARCHIVE_ENTRIES) { "В архиве слишком много файлов" }
                         val name = entry.name
                         require(!entry.isDirectory && isSafeRestoreEntryName(name)) {
                             "Небезопасный путь или неизвестный элемент архива: $name"
@@ -206,7 +247,9 @@ object BackupManager {
                             manifestText = bytes.toString("UTF-8")
                         } else {
                             val target = when {
-                                name == "database/$DATABASE_NAME" -> File(staging, name)
+                                name == "database/$DATABASE_NAME" ||
+                                    name == "database/$DATABASE_NAME-wal" ||
+                                    name == "database/$DATABASE_NAME-shm" -> File(staging, name)
                                 name.startsWith("$PHOTO_DIRECTORY/") -> File(staging, name)
                                 else -> null
                             }
@@ -223,7 +266,7 @@ object BackupManager {
                                     val n = zip.read(buffer)
                                     if (n < 0) break
                                     totalBytes += n
-                                    require(totalBytes <= 512L * 1024L * 1024L) { "Архив превышает 512 МБ" }
+                                    require(totalBytes <= MAX_ARCHIVE_UNCOMPRESSED_BYTES) { "Архив превышает 512 МБ" }
                                     digest.update(buffer, 0, n)
                                     output?.write(buffer, 0, n)
                                 }
@@ -256,6 +299,15 @@ object BackupManager {
                 sqlite.rawQuery("PRAGMA foreign_key_check", null).use { cursor ->
                     require(!cursor.moveToFirst()) { "В базе нарушены связи между записями" }
                 }
+                sqlite.rawQuery(
+                    "SELECT 1 FROM repairs r JOIN issues i ON i.id = r.issueId " +
+                        "WHERE r.deviceId != i.deviceId LIMIT 1",
+                    null
+                ).use { cursor ->
+                    require(!cursor.moveToFirst()) {
+                        "В резервной копии ремонт связан с неисправностью другого устройства"
+                    }
+                }
                 val photos = File(staging, PHOTO_DIRECTORY)
                 val newRoot = File(context.filesDir, PHOTO_DIRECTORY).absolutePath
                 // Read rows first, then update after closing each cursor. This avoids
@@ -267,8 +319,7 @@ object BackupManager {
                     }
                 }
                 devicePhotos.forEach { (id, old) ->
-                    if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
-                        val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
+                    managedMediaRelativePath(old)?.let { relative ->
                         val photoFile = File(photos, relative)
                         val photoRoot = photos.canonicalPath + File.separator
                         require(isSafeRestoreMediaPath(relative) &&
@@ -287,8 +338,7 @@ object BackupManager {
                     }
                 }
                 attachmentFiles.forEach { (id, old) ->
-                    if (old.startsWith("/") && old.contains("/$PHOTO_DIRECTORY/")) {
-                        val relative = old.substringAfter("/$PHOTO_DIRECTORY/")
+                    managedMediaRelativePath(old)?.let { relative ->
                         val attachmentFile = File(photos, relative)
                         val photoRoot = photos.canonicalPath + File.separator
                         require(isSafeRestoreMediaPath(relative) &&
@@ -299,10 +349,55 @@ object BackupManager {
                             arrayOf("$newRoot/$relative", id))
                     }
                 }
+                // Older v2 backups may contain a live WAL sidecar. All reads and path
+                // rewrites are complete; checkpoint now so no committed update is lost
+                // when the staging WAL/SHM files are removed below.
+                sqlite.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
+                    require(cursor.moveToFirst() && cursor.getInt(0) == 0) {
+                        "Не удалось объединить журнал WAL с базой резервной копии"
+                    }
+                }
             } finally {
                 sqlite.close()
             }
-            staged.deleteRecursively()
+            // A successful checkpoint makes sidecars unnecessary. Removing them avoids
+            // replaying stale journal state when this database is installed on next launch.
+            listOf(
+                File(dbFile.absolutePath + "-wal"),
+                File(dbFile.absolutePath + "-shm")
+            ).forEach { sidecar ->
+                if (sidecar.exists()) require(sidecar.delete()) {
+                    "Не удалось очистить служебный файл резервной копии: ${sidecar.name}"
+                }
+            }
+
+            // SQLite integrity checks do not verify Room's generated table/index schema.
+            // Open a disposable Room copy before accepting the archive, so a schema mismatch
+            // cannot replace the user's live database and fail only on the next app launch.
+            val validationName = "devicekeeper_restore_validation.db"
+            val validationFile = context.getDatabasePath(validationName)
+            if (validationFile.exists()) require(context.deleteDatabase(validationName)) {
+                "Не удалось очистить предыдущую временную проверку схемы"
+            }
+            try {
+                val validationDb = Room.databaseBuilder(
+                    context,
+                    DeviceKeeperDatabase::class.java,
+                    validationName
+                ).createFromFile(dbFile).build()
+                try {
+                    validationDb.openHelper.writableDatabase
+                } finally {
+                    validationDb.close()
+                }
+            } finally {
+                if (validationFile.exists()) require(context.deleteDatabase(validationName)) {
+                    "Не удалось удалить временную копию проверки схемы"
+                }
+            }
+            if (staged.exists()) require(staged.deleteRecursively()) {
+                "Не удалось удалить предыдущую проверенную копию"
+            }
             require(staging.renameTo(staged)) { "Не удалось подготовить восстановление" }
             hashes.size
         }.onFailure {
@@ -317,6 +412,11 @@ object BackupManager {
     fun commitStagedRestore(context: Context): Result<Boolean> = runCatching {
         val staged = File(context.filesDir, "restore_staged")
         val pending = File(context.filesDir, "restore_pending")
+        require(
+            !File(context.filesDir, "restore_rollback").exists() &&
+                !File(context.filesDir, "RESTORE_COMMITTED").exists() &&
+                !File(context.filesDir, "RESTORE_ROLLED_BACK").exists()
+        ) { "Сначала необходимо завершить восстановление предыдущей операции" }
         require(File(staged, "database/$DATABASE_NAME").isFile) {
             "Нет проверенной резервной копии для восстановления"
         }
@@ -328,7 +428,7 @@ object BackupManager {
         }
         require(staged.renameTo(pending)) { "Не удалось поставить восстановление в очередь" }
         try {
-            File(pending, "RESTORE_PENDING").writeText("DeviceKeeper restore v1")
+            writeSyncedFile(File(pending, "RESTORE_PENDING"), "DeviceKeeper restore v1")
         } catch (error: Throwable) {
             pending.renameTo(staged)
             throw error
@@ -338,17 +438,25 @@ object BackupManager {
 
     private fun writeSyncedFile(file: File, content: String) {
         val temporary = File(file.parentFile, file.name + ".tmp")
-        FileOutputStream(temporary).use { stream ->
-            stream.write(content.toByteArray(Charsets.UTF_8))
-            stream.fd.sync()
+        try {
+            FileOutputStream(temporary).use { stream ->
+                stream.write(content.toByteArray(Charsets.UTF_8))
+                stream.fd.sync()
+            }
+            require(temporary.renameTo(file)) { "Не удалось сохранить журнал восстановления" }
+        } finally {
+            if (temporary.exists()) temporary.delete()
         }
-        require(temporary.renameTo(file)) { "Не удалось сохранить журнал восстановления" }
     }
 
     private fun recoverInterruptedRestore(context: Context): Boolean {
         val rollback = File(context.filesDir, "restore_rollback")
         val pending = File(context.filesDir, "restore_pending")
         val committed = File(context.filesDir, "RESTORE_COMMITTED")
+        val rolledBack = File(context.filesDir, "RESTORE_ROLLED_BACK")
+        if (committed.isFile && rolledBack.isFile) {
+            throw IllegalStateException("Обнаружены противоречивые маркеры восстановления. Файлы сохранены для ручной проверки.")
+        }
         if (committed.isFile) {
             require(committed.readText() == "DeviceKeeper restore committed") {
                 "Повреждён маркер завершённого восстановления. Файлы сохранены."
@@ -356,6 +464,19 @@ object BackupManager {
             if (rollback.exists()) require(rollback.deleteRecursively()) { "Не удалось очистить завершённый откат" }
             if (pending.exists()) require(pending.deleteRecursively()) { "Не удалось очистить очередь восстановления" }
             require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
+            return true
+        }
+        if (rolledBack.isFile) {
+            require(rolledBack.readText() == "DeviceKeeper restore rolled back") {
+                "Повреждён маркер завершённого отката. Файлы сохранены."
+            }
+            if (rollback.exists()) require(rollback.deleteRecursively()) {
+                "Не удалось очистить резервные файлы завершённого отката"
+            }
+            if (pending.exists()) require(pending.deleteRecursively()) {
+                "Не удалось очистить очередь завершённого отката"
+            }
+            require(rolledBack.delete()) { "Не удалось очистить маркер завершённого отката" }
             return true
         }
         if (!rollback.exists()) return false
@@ -407,13 +528,16 @@ object BackupManager {
                 "Не удалось снять очередь восстановления после аварийного отката"
             }
         }
+        writeSyncedFile(rolledBack, "DeviceKeeper restore rolled back")
         require(rollback.deleteRecursively()) { "Не удалось завершить аварийный откат" }
         if (pending.exists()) {
             require(pending.deleteRecursively()) { "Не удалось очистить очередь неудачного восстановления" }
         }
+        require(rolledBack.delete()) { "Не удалось очистить маркер завершённого отката" }
         return true
     }
-    fun applyPendingRestore(context: Context): Result<Boolean> = runCatching {
+    fun applyPendingRestore(context: Context): Result<Boolean> = synchronized(restoreLock) {
+        runCatching {
         // Recovery means the previous attempt was rolled back (or a committed
         // restore was merely cleaned up). Never apply the same pending archive again
         // during this startup.
@@ -473,8 +597,11 @@ object BackupManager {
             } else photos.mkdirs()
             val committed = File(context.filesDir, "RESTORE_COMMITTED")
             writeSyncedFile(committed, "DeviceKeeper restore committed")
-            rollback.deleteRecursively()
-            pending.deleteRecursively()
+            // Keep the durable commit marker until both cleanup steps are confirmed.
+            // If cleanup is interrupted, the next launch must finish cleanup, never roll back
+            // a database that has already crossed the commit point.
+            require(rollback.deleteRecursively()) { "Не удалось удалить резервные копии после завершения восстановления" }
+            require(pending.deleteRecursively()) { "Не удалось очистить очередь завершённого восстановления" }
             require(committed.delete()) { "Не удалось очистить маркер завершённого восстановления" }
             true
         } catch (error: Throwable) {
@@ -496,8 +623,13 @@ object BackupManager {
                 if (movedShm) rollbackComplete = oldShm.renameTo(File(database.absolutePath + "-shm")) && rollbackComplete
                 if (movedPhotos) rollbackComplete = oldPhotos.renameTo(photos) && rollbackComplete
                 if (rollbackComplete) {
-                    rollback.deleteRecursively()
-                    pending.deleteRecursively()
+                    // Persist that the old live state is fully restored before deleting
+                    // rollback copies. A crash during cleanup must never replay a partial rollback.
+                    val rolledBack = File(context.filesDir, "RESTORE_ROLLED_BACK")
+                    writeSyncedFile(rolledBack, "DeviceKeeper restore rolled back")
+                    require(rollback.deleteRecursively()) { "Не удалось очистить резервные файлы после отката" }
+                    require(pending.deleteRecursively()) { "Не удалось очистить очередь после отката" }
+                    require(rolledBack.delete()) { "Не удалось очистить маркер завершённого отката" }
                 } else {
                     File(pending, "RESTORE_PENDING").renameTo(File(pending, "RESTORE_FAILED"))
                 }
@@ -507,6 +639,7 @@ object BackupManager {
                     error
                 )
             }
+        }
         }
     }
 

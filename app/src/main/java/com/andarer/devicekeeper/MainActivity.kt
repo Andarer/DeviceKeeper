@@ -44,6 +44,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
@@ -61,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,9 +79,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.andarer.devicekeeper.data.BackupManager
 import com.andarer.devicekeeper.data.PhotoStorage
+import com.andarer.devicekeeper.data.resolveManagedMediaFile
 import com.andarer.devicekeeper.data.local.AttachmentEntity
 import com.andarer.devicekeeper.data.local.DeviceEntity
 import com.andarer.devicekeeper.data.local.IssueEntity
@@ -90,16 +95,68 @@ import com.andarer.devicekeeper.ui.theme.DeviceKeeperTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        BackupManager.applyPendingRestore(this).onFailure { error ->
-            Toast.makeText(this, "Не удалось применить резервную копию: ${error.localizedMessage ?: "ошибка"}", Toast.LENGTH_LONG).show()
-        }
         setContent {
+            var restoreChecked by remember { mutableStateOf(false) }
+            var restoreError by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(Unit) {
+                val result = withContext(Dispatchers.IO) {
+                    BackupManager.applyPendingRestore(this@MainActivity)
+                }
+                restoreError = result.exceptionOrNull()?.localizedMessage
+                    ?: if (result.isFailure) "Неизвестная ошибка восстановления" else null
+                restoreChecked = true
+            }
             DeviceKeeperTheme {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    DeviceKeeperApp()
+                    when {
+                        !restoreChecked -> RestoreCheckingScreen()
+                        restoreError != null -> RestoreRecoveryBlockedScreen(
+                            message = restoreError ?: "Неизвестная ошибка восстановления",
+                            onRetry = { recreate() }
+                        )
+                        else -> DeviceKeeperApp()
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RestoreCheckingScreen() {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        CircularProgressIndicator()
+        Spacer(Modifier.height(16.dp))
+        Text("Проверяем состояние резервного восстановления…")
+    }
+}
+
+@Composable
+private fun RestoreRecoveryBlockedScreen(message: String, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Filled.Info, contentDescription = null,
+            tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("Восстановление не завершено", style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Приложение временно заблокировало доступ к базе, чтобы не повредить данные. " +
+                "Не очищай данные приложения и не удаляй его до завершения восстановления.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(20.dp))
+        Button(onClick = onRetry) { Text("Повторить проверку") }
     }
 }
 
@@ -180,7 +237,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             SummaryCard("Записи о ремонте", repairCount.toString(), Icons.Filled.Build, Modifier.weight(1f))
-            SummaryCard("В корзине", "0", Icons.Filled.ShoppingCart, Modifier.weight(1f))
+            SummaryCard("Корзина", "—", Icons.Filled.ShoppingCart, Modifier.weight(1f))
         }
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
             Column(Modifier.padding(18.dp)) {
@@ -190,7 +247,7 @@ private fun DashboardScreen(modifier: Modifier = Modifier) {
                 Text("Добавь первое устройство. Затем укажи его неисправности и необходимые запчасти.")
             }
         }
-        Text("DeviceKeeper 0.3.5 · Автор: Andarer",
+        Text("DeviceKeeper 0.3.7 · Автор: Andarer",
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -270,11 +327,23 @@ private fun DevicesScreen(modifier: Modifier = Modifier) {
                     Icon(Icons.Filled.Phone, contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
                     Spacer(Modifier.height(12.dp))
-                    Text(if (devices.isNotEmpty()) "По выбранным фильтрам ничего не найдено" else if (showArchived) "Архив пуст" else if (query.isBlank()) "Пока нет устройств" else "Ничего не найдено",
-                        style = MaterialTheme.typography.titleLarge)
-                    Text(if (query.isBlank()) "Нажми +, чтобы добавить первое устройство."
-                        else "Попробуй изменить поисковый запрос.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        when {
+                            devices.isNotEmpty() -> "По выбранным фильтрам ничего не найдено"
+                            showArchived && query.isBlank() -> "Архив пуст"
+                            !showArchived && query.isBlank() -> "Пока нет устройств"
+                            else -> "Ничего не найдено"
+                        },
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        when {
+                            devices.isNotEmpty() -> "Измени или сбрось фильтры."
+                            query.isBlank() -> "Нажми +, чтобы добавить первое устройство."
+                            else -> "Попробуй изменить поисковый запрос."
+                        },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -349,6 +418,7 @@ private fun ChoiceSelector(
 
 @Composable
 private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onArchive: () -> Unit, onRestore: () -> Unit) {
+    val context = LocalContext.current
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -365,7 +435,7 @@ private fun DeviceCard(device: DeviceEntity, onEdit: () -> Unit, onArchive: () -
                 }
             }
             if (device.photoUri.isNotBlank()) {
-                AsyncImage(model = PhotoStorage.resolve(device.photoUri), contentDescription = "Фото ${device.name}",
+                AsyncImage(model = PhotoStorage.resolve(context, device.photoUri), contentDescription = "Фото ${device.name}",
                     modifier = Modifier.fillMaxWidth().height(170.dp))
             }
             Text("${device.category} · ${device.status}", style = MaterialTheme.typography.labelMedium,
@@ -426,7 +496,7 @@ private fun DeviceEditorDialog(
                     Text(if (photoUri.isBlank()) "Добавить фотографию" else "Изменить фотографию")
                 }
                 if (photoUri.isNotBlank()) {
-                    AsyncImage(model = PhotoStorage.resolve(photoUri), contentDescription = "Фото устройства",
+                    AsyncImage(model = PhotoStorage.resolve(context, photoUri), contentDescription = "Фото устройства",
                         modifier = Modifier.fillMaxWidth().height(150.dp))
                     TextButton(onClick = { photoUri = "" }) { Text("Убрать фотографию") }
                 }
@@ -465,7 +535,6 @@ private fun DeviceEditorDialog(
 @Composable
 private fun RepairsScreen(modifier: Modifier = Modifier) {
     val vm: DevicesViewModel = viewModel()
-    val devices by vm.devices.collectAsState()
     val allDevices by vm.allDevices.collectAsState()
     val issues by vm.issues.collectAsState()
     val repairs by vm.repairs.collectAsState()
@@ -565,7 +634,7 @@ private fun RepairsScreen(modifier: Modifier = Modifier) {
     if (showIssueEditor) {
         IssueEditorDialog(
             initial = editingIssue,
-            devices = devices,
+            devices = allDevices,
             onDismiss = { showIssueEditor = false; editingIssue = null },
             onSave = { vm.saveIssue(it); showIssueEditor = false; editingIssue = null }
         )
@@ -661,8 +730,8 @@ private fun AttachmentList(
         }
         attachments.forEach { attachment ->
             Row(Modifier.fillMaxWidth().clickable {
-                val file = File(attachment.fileUri)
-                if (!file.exists()) {
+                val file = resolveManagedMediaFile(context.filesDir, attachment.fileUri)
+                if (file == null || !file.isFile) {
                     Toast.makeText(context, "Файл не найден", Toast.LENGTH_SHORT).show()
                 } else {
                     try {
@@ -679,7 +748,7 @@ private fun AttachmentList(
             }, verticalAlignment = Alignment.CenterVertically) {
                 if (attachment.mimeType.startsWith("image/")) {
                     AsyncImage(
-                        model = PhotoStorage.resolve(attachment.fileUri),
+                        model = PhotoStorage.resolve(context, attachment.fileUri),
                         contentDescription = attachment.fileName,
                         modifier = Modifier.size(64.dp)
                     )
@@ -705,7 +774,11 @@ private fun parseMoneyMinor(value: String): Long? = runCatching {
     BigDecimal(value.trim().replace(',', '.')).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
 }.getOrNull()?.takeIf { it >= 0L }
 
-private fun formatMoney(minor: Long): String = "%.2f".format(minor / 100.0)
+private fun formatMoney(minor: Long): String =
+    BigDecimal.valueOf(minor, 2).setScale(2, RoundingMode.HALF_UP).toPlainString()
+
+private fun formatMoney(minor: BigDecimal): String =
+    minor.movePointLeft(2).setScale(2, RoundingMode.HALF_UP).toPlainString()
 
 @Composable
 private fun DevicePicker(devices: List<DeviceEntity>, selectedId: Long?, onSelected: (Long) -> Unit) {
@@ -870,6 +943,7 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            restoreReady = false
             scope.launch {
                 restoreInProgress = true
                 val result = BackupManager.stageRestore(context, uri)
@@ -905,7 +979,7 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("DeviceKeeper", style = MaterialTheme.typography.titleLarge)
         Text("Личный менеджер устройств, ремонтов, запчастей и закупок.")
         Text("Резервное копирование", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Экспортирует локальную базу данных и все фотографии/вложения в ZIP-архив. Храните копию отдельно от телефона.",
+        Text("Экспортирует локальную базу данных и все фотографии/вложения в ZIP-архив. Архив не зашифрован: храните его в защищённом месте и не отправляйте посторонним.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(
             onClick = {
@@ -953,6 +1027,6 @@ private fun AboutScreen(modifier: Modifier = Modifier) {
         Text("Copyright © 2026 Andarer")
         Text("Исходный код и документация: github.com/Andarer/DeviceKeeper",
             style = MaterialTheme.typography.bodySmall)
-        Text("Версия 0.3.5", style = MaterialTheme.typography.labelMedium)
+        Text("Версия 0.3.7", style = MaterialTheme.typography.labelMedium)
     }
 }

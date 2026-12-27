@@ -35,6 +35,20 @@ interface DeviceDao {
     @Query("SELECT * FROM devices WHERE isArchived = 1 ORDER BY updatedAt DESC")
     fun observeArchived(): Flow<List<DeviceEntity>>
 
+    @Query("""
+        SELECT * FROM devices
+        WHERE isArchived = 1 AND (
+            name LIKE '%' || :query || '%'
+            OR category LIKE '%' || :query || '%'
+            OR manufacturer LIKE '%' || :query || '%'
+            OR model LIKE '%' || :query || '%'
+            OR serialNumber LIKE '%' || :query || '%'
+            OR status LIKE '%' || :query || '%'
+        )
+        ORDER BY updatedAt DESC
+    """)
+    fun searchArchived(query: String): Flow<List<DeviceEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(device: DeviceEntity): Long
 
@@ -67,6 +81,9 @@ interface DeviceDao {
 
     @Query("SELECT * FROM issues WHERE deviceId = :deviceId ORDER BY updatedAt DESC")
     fun observeIssuesForDevice(deviceId: Long): Flow<List<IssueEntity>>
+
+    @Query("SELECT deviceId FROM issues WHERE id = :issueId LIMIT 1")
+    suspend fun getIssueDeviceId(issueId: Long): Long?
 
     @Insert
     suspend fun insertIssue(issue: IssueEntity): Long
